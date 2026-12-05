@@ -3,185 +3,356 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f3d5e">
 <title>路線エディタ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--ink:#14202b;--bg:#fff;--sub:#5b6875;--line:#dde3e8;--acc:#0f3d5e;--hi:#e8f1f8;--sheet:230px}
+/* 見た目：パステル、Nunito＋Zen Maru Gothic、四角いボタン、1px の枠。色は3つのトークンから作る */
+:root,:root[data-theme=pink]{--bg:#fbf7f0;--text:#4b403a;--accent:#d9788e}
+:root[data-theme=blue]{--bg:#f6f9fb;--text:#2f4255;--accent:#4f8ac6}
+:root[data-theme=green]{--bg:#f6f6ec;--text:#3d4535;--accent:#7f9f4f}
+:root[data-shade=dark],:root[data-shade=dark][data-theme=pink]{--bg:#262120;--text:#ebe3de;--accent:#e08aa0}
+:root[data-shade=dark][data-theme=blue]{--bg:#1d232a;--text:#dfe7ef;--accent:#6fa3da}
+:root[data-shade=dark][data-theme=green]{--bg:#22241d;--text:#e3e6d8;--accent:#9dbb68}
+:root{--bad:#b23a3a;--good:#3f8a3a;--font:"Nunito","Zen Maru Gothic",system-ui,sans-serif;
+  --muted:color-mix(in srgb,var(--text) 58%,var(--bg));--rule:color-mix(in srgb,var(--text) 22%,var(--bg));
+  --shade:color-mix(in srgb,var(--text) 6%,var(--bg));--tint:color-mix(in srgb,var(--accent) 18%,var(--bg));
+  --bar-h:44px;--dock-w:clamp(300px,26vw,360px);--dock-h:42vh;--mode:transparent}
+:root[data-shade=dark]{color-scheme:dark;--bad:#ec7b7b;--good:#7cc576}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);overflow:hidden}
-#map{position:fixed;inset:0;bottom:var(--sheet)}
-button,select,input{font:inherit;color:inherit}
-.btn{min-height:44px;padding:0 14px;border:1px solid var(--line);background:#fff;border-radius:10px;cursor:pointer}
-.btn.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6aa9d8;outline-offset:1px}
-.danger{color:#b3261e;border-color:#f0c4c0}
-body.viewer .ed{display:none!important}
-#top{position:fixed;z-index:1000;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
-#top>*{pointer-events:auto;box-shadow:0 2px 8px #0003}
-#top .sp{flex:1;box-shadow:none}
-#modes{display:flex;background:#fff;border-radius:12px;padding:3px;gap:3px}
-#modes .btn{border:0;padding:0 12px}
-#saveName{max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;border:0;border-radius:12px}
-body:not(.viewer) #saveName::after{content:" ▾";color:var(--sub)}
-#undo{border:0;border-radius:12px;padding:0 12px}
-.badge{display:flex;align-items:center;min-height:44px;padding:0 10px;background:#fff;border-radius:12px;font-size:13px;color:#1d6b3a;white-space:nowrap}
-.badge[hidden]{display:none}.badge[data-s=wait]{color:var(--sub)}.badge[data-s=err]{color:#b3261e}
-#tool{position:fixed;z-index:1000;left:8px;right:8px;bottom:calc(var(--sheet) + 8px);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;background:#14202bee;color:#fff;padding:6px;border-radius:12px;font-size:14px}
-#tool[hidden]{display:none}
-#tool span{padding:0 6px}
-#tool button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid #ffffff55;background:transparent;color:#fff;cursor:pointer}
-#tool button.on{background:#fff;color:var(--ink)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.btn{min-height:30px;padding:0 10px;border:1px solid var(--rule);background:var(--bg);border-radius:0;white-space:nowrap}
+.btn:hover{background:var(--shade)}
+.btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.bad{color:var(--bad)}
+.ib{width:30px;height:30px;padding:0;border:1px solid transparent;background:none;display:inline-grid;place-items:center;flex:none}
+.ib:hover{border-color:var(--rule)}
+.ib.on{color:var(--accent);border-color:var(--accent)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.muted{color:var(--muted)}.sp{flex:1}.bad{color:var(--bad)}
+.key{color:var(--accent);opacity:.7;font-size:12px;margin-left:4px}
+@media (pointer:coarse){.key{display:none}.btn{min-height:36px}.ib{width:36px;height:36px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 全体：左にドック、右に地図。スマホ（幅600px以下）はドックが地図の下 */
+#app{position:fixed;inset:0;display:flex}
+#dock{order:-1;width:var(--dock-w);flex:none;display:flex;flex-direction:column;border-right:1px solid var(--rule);background:var(--bg);z-index:5}
+#mapcol{flex:1;position:relative;overflow:hidden}
+#map{position:absolute;inset:var(--bar-h) 0 0 0;background:#f2f2ef}
+@media (max-width:600px){
+  #app{flex-direction:column}
+  #dock{order:2;width:auto;height:var(--dock-h);border-right:0;border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
+}
 </style>
 </head>
 <body>
-<div id="map"></div>
-
-<div id="top">
-  <button id="saveName" class="btn" aria-label="保存データ"></button>
-  <div id="modes" class="ed" role="group" aria-label="操作モード">
-    <button class="btn on" data-m="view">閲覧</button>
-    <button class="btn" data-m="path">経路</button>
-    <button class="btn" data-m="stn">駅</button>
-  </div>
-  <button id="undo" class="btn ed" aria-label="元に戻す">↶</button>
-  <span id="sync" class="badge" hidden></span>
-  <span class="sp"></span>
-  <select id="base" class="btn" aria-label="背景地図">
-    <option value="std">地理院 標準</option>
-    <option value="pale">地理院 淡色</option>
-    <option value="photo">地理院 写真</option>
-    <option value="osm">OpenStreetMap</option>
-  </select>
-  <button id="gps" class="btn" aria-label="現在地">◎</button>
-</div>
-<div id="tool" hidden></div>
-
+<div id="app">
 <style>
-#sheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;height:var(--sheet);background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -4px 16px #0002;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
-#grab{height:22px;display:grid;place-items:center;cursor:ns-resize;touch-action:none;flex:none}
-#grab::before{content:"";width:40px;height:5px;border-radius:3px;background:#c5ced6}
-#tabs{display:flex;gap:4px;padding:0 10px 6px;flex:none}
-#tabs button{flex:1;min-height:40px;border:0;border-radius:10px;background:#f1f4f6;cursor:pointer}
-#tabs button.on{background:var(--acc);color:#fff}
-#acts{display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto;flex:none}
-#acts:empty{display:none}
-#acts .btn{flex:none;white-space:nowrap}
-#list{overflow-y:auto;flex:1;border-top:1px solid var(--line)}
-.row{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 10px 4px calc(10px + var(--d,0)*18px);border-bottom:1px solid var(--line);cursor:pointer}
-.row.act{background:var(--hi)}
-.row .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row small{color:var(--sub);font-size:13px;white-space:nowrap}
-.grp .nm{font-weight:700}
-.car{width:14px;color:var(--sub)}
-.sw{width:28px;height:8px;border-radius:4px;flex:none}
-.eye,.ib{width:36px;height:36px;border:0;background:none;border-radius:8px;display:grid;place-items:center;cursor:pointer;flex:none;color:var(--ink)}
-.eye.off{color:#aab4bd}
-.eye svg{width:20px;height:20px}
-.chev{color:var(--sub)}
-.no{width:22px;text-align:right;color:var(--sub);font-size:13px;flex:none}
-.sb{min-height:36px;padding:0 9px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:13px;white-space:nowrap;cursor:pointer}
-.sb.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-.sb.off{color:var(--sub);background:#f1f4f6}
-.empty{padding:14px;color:var(--sub);font-size:14px}
-.info{padding:8px 12px;color:var(--sub);font-size:13px;border-bottom:1px solid var(--line)}
-.dots{display:inline-flex;gap:3px;vertical-align:middle}.dots i{width:10px;height:10px;border-radius:50%}
+#top{position:absolute;top:0;left:0;right:0;height:var(--bar-h);display:flex;align-items:center;gap:6px;padding:0 8px;padding-top:env(safe-area-inset-top);background:var(--bg);border-bottom:1px solid var(--rule);z-index:500}
+#saveName{font-weight:700;max-width:11em;overflow:hidden;text-overflow:ellipsis;border:0;background:none;padding:0 4px;min-height:30px}
+body:not(.viewer) #saveName::after{content:" ▾";color:var(--muted);font-weight:400}
+.tag{font-size:12px;color:var(--muted);white-space:nowrap}.tag[data-s=ok]{color:var(--good)}.tag[data-s=err]{color:var(--bad)}
+#base{min-height:30px;border:1px solid var(--rule);background:var(--bg);max-width:8.5em}
+#aura{position:absolute;inset:var(--bar-h) 0 0 0;pointer-events:none;z-index:450;box-shadow:inset 0 0 8px 3px var(--mode);display:none}
+#aura.on{display:block}
+#tbar{position:absolute;z-index:480;top:calc(var(--bar-h) + 10px);left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);padding:6px 8px;background:var(--bg);border:1px solid var(--rule);border-top:2px solid var(--mode);font-size:12px}
+#tbar[hidden],#notes[hidden],#touch[hidden]{display:none}
+.seg{display:inline-flex}.seg .btn{min-height:28px;padding:0 8px;font-size:12px}.seg .btn+.btn{border-left:0}
+.sw-btn{min-height:28px;padding:0 8px;font-size:12px;border:1px solid var(--rule);background:var(--bg)}
+.sw-btn.on{border-color:var(--accent);color:var(--accent);background:var(--tint)}
+#notes{position:absolute;z-index:480;left:10px;bottom:10px;max-width:calc(100% - 20px);display:grid;gap:4px;font-size:13px;pointer-events:none;justify-items:start}
+#notes button{pointer-events:auto}
+.desc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;background:var(--bg);border:1px solid var(--rule)}
+.desc .sq{width:10px;height:10px;background:var(--mode);flex:none}
+.msg{padding:4px 8px;background:var(--bg);border:1px solid var(--rule);color:var(--text)}
+.msg.bad{color:var(--bad)}
+#touch{position:absolute;z-index:490;display:flex;gap:4px}
+#touch button{width:44px;height:44px;border:1px solid var(--rule);background:var(--bg);display:grid;place-items:center}
+#touch .ok{color:#2f8a3a}#touch .back{color:#b48a12}#touch .stop{color:var(--bad)}
+@media (max-width:600px){
+  #tbar{top:auto;bottom:10px;left:10px;right:10px;transform:none;max-width:none;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;border-top:1px solid var(--rule);border-bottom:2px solid var(--mode)}
+  #notes{bottom:var(--notes-b,10px);max-width:calc(100% - 64px)}
+}
 </style>
-<div id="sheet">
-  <div id="grab" aria-label="パネルの高さを変更"></div>
-  <div id="tabs">
-    <button data-t="routes" class="on">路線</button>
-    <button data-t="stations">駅</button>
-    <button data-t="paths" class="ed">経路</button>
+<div id="mapcol">
+  <div id="top">
+    <button id="saveName" aria-label="保存データ"></button>
+    <span id="sync" class="tag"></span>
+    <span class="sp"></span>
+    <button class="ib ed" id="undo" aria-label="元に戻す"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="ib ed" id="redo" aria-label="やり直す"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <select id="base" aria-label="背景地図">
+      <option value="pale">地理院 淡色</option><option value="std">地理院 標準</option>
+      <option value="photo">地理院 写真</option><option value="osm">OSM</option>
+    </select>
+    <button class="ib" id="gps" aria-label="現在地"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <div id="acts"></div>
-  <div id="list"></div>
+  <div id="map"></div>
+  <div id="aura"></div>
+  <div id="tbar" hidden></div>
+  <div id="notes" hidden></div>
+  <div id="touch" hidden></div>
 </div>
-<input type="file" id="file" accept=".geojson,.json,application/json" hidden>
 
 <style>
-#dlg{position:fixed;inset:0;z-index:2000;background:#0006;display:none;align-items:flex-end;justify-content:center}
+#grab{display:none}
+#tabs{display:flex;border-bottom:1px solid var(--rule);flex:none}
+#tabs button{flex:1;min-width:34px;height:40px;border:0;border-right:1px solid var(--rule);background:none;display:grid;place-items:center;color:var(--muted)}
+#tabs button:last-child{border-right:0}
+#tabs button.on{color:var(--accent);background:var(--tint)}
+#tabs svg.i{width:20px;height:20px}
+#dbody{flex:1;display:flex;flex-direction:column;min-height:0}
+#tabarea{flex:0 0 auto;max-height:48%;overflow:auto;padding:10px}
+#dbody:not(.has-insp) #tabarea{flex:1;max-height:none}
+#insp{flex:1;overflow:auto;border-top:1px solid var(--rule);padding:10px}
+#dbody:not(.has-insp) #insp{display:none}
+@media (max-width:600px){
+  #grab{display:block;height:14px;flex:none;cursor:ns-resize;touch-action:none;position:relative}
+  #grab::before{content:"";position:absolute;left:50%;top:5px;width:36px;height:3px;margin-left:-18px;background:var(--rule)}
+  #dbody{flex-direction:row}
+  #tabarea{max-height:none;flex:0 0 42%;border-right:1px solid var(--rule);padding:8px}
+  #dbody:not(.has-insp) #tabarea{flex:1;border-right:0}
+  #insp{border-top:0;padding:8px}
+}
+.h{font-weight:700;margin:12px 0 4px;display:flex;align-items:center;gap:6px}
+.h:first-child{margin-top:0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:1px solid var(--rule);background:var(--bg);padding:4px}
+.tool svg.i{width:22px;height:22px}
+.tool.on{border-color:var(--mode);box-shadow:inset 0 0 0 1px var(--mode);background:var(--tint)}
+.tool span{font-size:12px}
+.lrow{display:flex;align-items:center;gap:6px;min-height:30px;padding:2px 4px 2px calc(4px + var(--d,0)*18px);cursor:pointer;user-select:none}
+.lrow:hover{background:var(--shade)}
+.lrow.sel{background:var(--tint)}
+.lrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .meta{font-size:12px;color:var(--muted);white-space:nowrap}
+.lrow.off .bul,.lrow.off .nm,.lrow.off .pill{opacity:.4}
+.lrow.drop-in{outline:1px solid var(--accent)}
+.lrow.drop-top{box-shadow:inset 0 2px 0 var(--accent)}.lrow.drop-bot{box-shadow:inset 0 -2px 0 var(--accent)}
+.lrow.dragging{opacity:.4}
+.chev{width:14px;color:var(--muted);flex:none;text-align:center}
+.lrow input[type=checkbox]{width:16px;height:16px;margin:0;flex:none}
+.bul{display:inline-grid;place-items:center;flex:none;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--c);font:700 11px/1 var(--font);white-space:nowrap}
+.bul.s{border-radius:4px}.bul.d{border-radius:2px;transform:rotate(45deg) scale(.82)}.bul.d>i{transform:rotate(-45deg);font-style:normal}
+.bul.big{min-width:30px;height:30px;font-size:14px;border-radius:15px}.bul.big.s{border-radius:6px}
+.pill{display:inline-block;padding:0 7px;border:2px solid var(--c);color:var(--c);border-radius:10px;font-weight:700;font-size:12px;line-height:16px;white-space:nowrap;max-width:12em;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid #2b2b2b;background:#fff;flex:none}
+.dot.b{background:#2b2b2b}
+</style>
+<div id="dock">
+  <div id="grab" aria-label="パネルの高さを変更"></div>
+  <div id="tabs"></div>
+  <div id="dbody"><div id="tabarea"></div><div id="insp"></div></div>
+</div>
+</div>
+
+<style>
+.ititle{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.ititle b{font-size:18px;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.f{display:grid;gap:3px;margin:8px 0;font-size:12px;color:var(--muted)}
+.f input[type=text],.f select{min-height:30px;border:1px solid var(--rule);background:var(--bg);padding:0 6px;font-size:14px;color:var(--text);width:100%}
+@media (pointer:coarse){.f input[type=text],.f select{min-height:36px;font-size:16px}}
+.f input[type=range]{width:100%}
+.ck{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text);min-height:30px}
+.sws{display:flex;flex-wrap:wrap;gap:4px}
+.sws button{width:22px;height:22px;border:1px solid var(--rule);background:var(--c)}
+.sws button.on{outline:2px solid var(--text);outline-offset:1px}
+details.ed{margin:8px 0;border:1px solid var(--rule);padding:4px 8px}
+details.ed summary{cursor:pointer;font-weight:700;min-height:28px;display:flex;align-items:center}
+.stops{margin-top:4px}
+.srow{display:flex;align-items:center;gap:6px;min-height:28px}
+.srow .rail{width:18px;align-self:stretch;position:relative;flex:none}
+.srow .rail::before{content:"";position:absolute;left:6px;width:6px;top:0;bottom:0;background:var(--c)}
+.srow.first .rail::before{top:50%}.srow.last .rail::before{bottom:50%}
+.srow .rail i{position:absolute;left:2px;top:50%;margin-top:-7px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #2b2b2b}
+.srow .rail i.half{background:linear-gradient(90deg,#fff 50%,var(--c) 50%)}
+.srow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.srow.pass .nm{color:var(--muted)}
+.srow.pass .rail i{width:8px;height:8px;margin-top:-4px;left:5px;border-width:1px}
+.xf{display:inline-flex;gap:2px}
+.xf .bul{min-width:16px;height:16px;font-size:10px;padding:0 3px}
+.stretch{display:flex;align-items:center;gap:6px;min-height:16px}
+.stretch .rail{width:18px;align-self:stretch;position:relative;flex:none}
+.stretch .rail::before{content:"";position:absolute;left:6px;top:0;bottom:0;border-left:6px var(--st) var(--c)}
+.stretch .rail.gap::before{border-left:2px dashed var(--bad);left:8px}
+.stretch button{font-size:11px;min-height:16px;padding:0 6px;border:1px solid var(--rule);background:var(--bg);color:var(--muted)}
+.sb{min-height:24px;padding:0 6px;font-size:12px;border:1px solid var(--rule);background:var(--bg)}
+.sb.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.x{width:24px;height:24px;border:0;background:none;color:var(--bad);font-size:16px;line-height:1}
+.lbl span{position:absolute;left:0;top:-9px;white-space:nowrap;font:700 12px/1.3 var(--font);color:#2b2b2b;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
+.hd{width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid var(--mode,#9c7b31);background:#fff8;border-radius:2px}
+.vx{width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:3px solid #9c7b31}
+.vx.end{width:16px;height:16px;margin:-8px 0 0 -8px;background:#9c7b31}
+#dlg{position:fixed;inset:0;z-index:2000;background:#0005;display:none;align-items:center;justify-content:center}
 #dlg.show{display:flex}
-#dlg form{background:#fff;width:100%;max-width:480px;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:12px}
-#dlg h2{margin:0;font-size:18px}
-#dlg p.note{margin:0;font-size:14px;color:var(--sub)}
-#dlg label{display:grid;gap:4px;font-size:14px;color:var(--sub)}
-#dlg label.ck{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:16px}
-#dlg label.ck input{width:22px;height:22px}
-#dlg input[type=text],#dlg select{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;color:var(--ink);width:100%}
-#dlg input[type=color]{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:2px}
-#dlg input[type=range]{width:100%;height:32px}
-.btns{display:flex;gap:8px;flex-wrap:wrap}.btns>*{flex:1 1 30%}
-.saves{display:grid;gap:6px;max-height:38vh;overflow-y:auto}
-.sv{display:grid;text-align:left;gap:2px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}
-.sv.on{border-color:var(--acc);background:var(--hi)}.sv small{color:var(--sub);font-size:13px}
-.vx{width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;border:3px solid #ff7a00}
-.vx.end{width:18px;height:18px;margin:-9px 0 0 -9px;background:#ff7a00}
-.hd{width:22px;height:22px;margin:-11px 0 0 -11px;border:2px dashed #ff7a00;border-radius:6px}
-.lbl span{position:absolute;left:10px;top:-10px;white-space:nowrap;font:600 12px/1.3 -apple-system,"Hiragino Sans",sans-serif;background:#ffffffe0;padding:1px 5px;border-radius:4px;box-shadow:0 1px 2px #0003;pointer-events:none}
-#toast{position:fixed;z-index:3000;top:calc(env(safe-area-inset-top) + 64px);left:50%;transform:translateX(-50%);background:#14202b;color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;display:none;max-width:90vw}
+#dform{background:var(--bg);width:min(440px,94vw);max-height:90vh;overflow:auto;border:1px solid var(--rule);padding:14px;display:grid;gap:10px}
+#dform h2{margin:0;font-size:16px}
+#dform p{margin:0;color:var(--muted);font-size:13px}
+#dform label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+#dform input[type=text],#dform select{min-height:34px;border:1px solid var(--rule);background:var(--bg);padding:0 8px;font-size:16px;color:var(--text)}
+.btns{display:flex;gap:6px;flex-wrap:wrap}.btns .btn{flex:1 1 30%;min-height:36px}
+.saves{display:grid;gap:4px;max-height:40vh;overflow:auto}
+.sv{display:grid;text-align:left;padding:6px 10px;border:1px solid var(--rule);background:var(--bg)}
+.sv.on{border-color:var(--accent);background:var(--tint)}.sv small{color:var(--muted)}
+@media (max-width:600px){#dlg{align-items:flex-end}#dform{width:100%;padding-bottom:calc(14px + env(safe-area-inset-bottom))}}
 </style>
 <div id="dlg"><form id="dform"></form></div>
-<div id="toast"></div>
+<input type="file" id="file" accept=".geojson,.json,application/json" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-/* ================= 基本 ================= */
+/* ================================================================
+   路線エディタ
+   データ：paths＝経路（線路）、stations＝駅、lines＝路線、groups＝グループ
+   鉄道系の路線は停車駅を並べるだけで、経路網の上の最短経路を自動で通る
+   ================================================================ */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const hhmm=()=>new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+const r7=p=>[+(+p[0]).toFixed(7),+(+p[1]).toFixed(7)];
 const Q=new URLSearchParams(location.search);
 const VIEW=Q.get('view'),VAPI=Q.get('api');
 if(VIEW)document.body.classList.add('viewer');
-const KEY='rosen-editor-v1',IKEY='rosen-saves-v1',DKEY=id=>'rosen-save-'+id,SKEY='rosen-sync-v1';
-const COLS=['paths','routes','stations','groups'];
-const TYPES={rail:'鉄道',bus:'バス',tram:'路面電車',other:'その他'};
+const KEY_OLD='rosen-editor-v1',IKEY='rosen-saves-v1',DKEY=id=>'rosen-save-'+id,SKEY='rosen-sync-v1',PKEY='rosen-prefs-v1';
+const COLS=['paths','lines','stations','groups'];
+const TYPES={rail:'鉄道',tram:'路面電車',cable:'ケーブルカー',ropeway:'ロープウェイ',bus:'バス',ferry:'フェリー'};
+const TRACKT=new Set(['rail','tram','cable','ropeway']);
 const STYLES={solid:'実線',dash:'破線',dot:'点線'};
-const COLORS=['#e60012','#0068b7','#00a040','#f39800','#8e3e98','#00a7db','#9b7b52','#e85298'];
-const GAP=6,LW=5,STN_M=40,SNAP_PX=22;
+const SKINDS={st:'駅',tram:'電停',bus:'バス停',port:'港'};
+const PKINDS={rail:'鉄道',tram:'路面電車',rope:'索道'};
+const SHAPES={c:'丸',s:'角',d:'ひし形'};
+const PALETTE=['#e03c4c','#2a6fdb','#1f9d55','#f28c1b','#8b4fc9','#f2c014','#8c5a2e','#139a9a','#6e767d','#97c51f','#f39cc3','#d9309d','#5cc3f0','#ee7d63'];
+const MODE_COL={track:'#3a66ac',tram:'#469bcb',rope:'#5d6f8a',station:'#8d71b1',delete:'#d63f73',edit:'#9c7b31',bus:'#a09e2d',ferry:'#16716f'};
+const INK='#2b2b2b',CASING='#ffffff';
+const STN_M=60,SNAP_PX=18,CPLX_M=100;
 const API_RX=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const RX=/[^\w\-ぁ-んァ-ヶ一-龠ー]/g;
 const roomOf=n=>String(n).replace(RX,'_').slice(0,30)+'-'+uid().slice(0,5);
 const roomLabel=r=>String(r).replace(/-[a-z0-9]{5}$/,'');
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
-  rm(k){try{localStorage.removeItem(k)}catch(e){}}};
-const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7c2 0 3.8.7 5.2 1.6M22 12s-3.5 7-10 7c-2 0-3.8-.7-5.2-1.6M3 3l18 18"/></svg>';
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},rm(k){try{localStorage.removeItem(k)}catch(e){}}};
+const IC={
+  build:'<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  lines:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a3 3 0 0 1 3 3v0a3 3 0 0 1-3 3h-2a3 3 0 0 0-3 3v0a3 3 0 0 0 3 3h6"/>',
+  stations:'<path d="M3 9 12 4l9 5"/><path d="M5 9v9M19 9v9M3 18h18"/><path d="M8 13h8"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  track:'<path d="M4 20C8 12 12 8 20 4"/><path d="M6 14l3 3M9 10l3 3M13 7l3 3"/>',
+  station:'<rect x="4" y="9" width="16" height="6" rx="3"/><path d="M12 9V5"/>',
+  del:'<path d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3"/>',
+  edit:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+  bus:'<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 17v3M16 17v3"/><circle cx="8.5" cy="14" r=".6"/><circle cx="15.5" cy="14" r=".6"/>',
+  ferry:'<path d="M3 15l2 4h14l2-4H3z"/><path d="M6 15V9h12v6M12 9V5"/><path d="M3 21c2 0 2-1 4.5-1S10 21 12 21s2-1 4.5-1 2.5 1 4.5 1"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  locate:'<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  ok:'<path d="M5 12.5 10 17l9-10"/>',
+  back:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+};
+const icon=(k,c='i')=>`<svg class="${c}" viewBox="0 0 24 24">${IC[k]}</svg>`;
 
-/* ================= データ =================
-  paths:   経路 {id,name,pts:[[lat,lng]],curve}
-  routes:  路線 {id,name,type,color,op,style,legs:[{p:経路id,r:逆向き}],sty:{"経路id:区間":線種},st:{駅id:{s:停車1/通過0,tri:'L'|'R'|'',ic:'b'|'w'|''}},g:グループid}
-  stations:駅   {id,name,lat,lng,ic:'b'|'w',join}
-  groups:  グループ {id,name,parent}
-  hidden, closed, view, active, apath は端末ごとの表示状態（同期しない） */
+/* ---------- 色 ---------- */
+const rgb=h=>{const n=parseInt(String(h).slice(1),16);return[n>>16&255,n>>8&255,n&255]};
+const hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const mix=(a,b,t)=>{const x=rgb(a),y=rgb(b);return hex(x.map((v,i)=>v+(y[i]-v)*t))};
+const lum=h=>{const[r,g,b]=rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+const textOn=h=>lum(h)>.45?'#222':'#fff';
+const cdist=(a,b)=>{const x=rgb(a),y=rgb(b);return Math.hypot(x[0]-y[0],x[1]-y[1],x[2]-y[2])};
+
+/* ---------- 設定（端末ごと） ---------- */
+const prefs=Object.assign({theme:'pink',shade:'light',tkind:'rail',trace:'free',curve:true,keep:true,skind:'st',real:true,btrace:'road',ftrace:'ferry',base:'pale'},ls.get(PKEY)||{});
+const savePrefs=()=>ls.set(PKEY,prefs);
+function applyTheme(){
+  const dark=prefs.shade==='dark'||(prefs.shade==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme=prefs.theme;document.documentElement.dataset.shade=dark?'dark':'light';
+}
+applyTheme();
+
+/* ================= データ ================= */
+/* 旧形式（v1：路線が点列、v2：経路＋路線の legs）から v3 へ */
 function migrate(d){
   if(!d||typeof d!=='object')d={};
-  for(const c of COLS)if(!Array.isArray(d[c]))d[c]=[];
-  for(const r of d.routes){
-    if(!r||!r.pts)continue;
-    const p={id:uid(),name:r.name||'経路',pts:r.pts,curve:false};d.paths.push(p);
-    r.legs=[{p:p.id,r:false}];
-    for(const s of r.stops||[])d.stations.push({id:uid(),name:s.name,lat:s.lat,lng:s.lng,ic:'w',join:true});
-    delete r.pts;delete r.stops;r.u=0;
+  d.paths=Array.isArray(d.paths)?d.paths:[];d.stations=Array.isArray(d.stations)?d.stations:[];d.groups=Array.isArray(d.groups)?d.groups:[];
+  if(Array.isArray(d.routes)&&!Array.isArray(d.lines)){
+    for(const r of d.routes){
+      if(!r||!r.pts)continue;
+      const p={id:uid(),name:r.name||'経路',pts:r.pts,curve:false};d.paths.push(p);r.legs=[{p:p.id,r:false}];
+      for(const s of r.stops||[])d.stations.push({id:uid(),name:s.name,lat:s.lat,lng:s.lng,ic:'w',join:true});
+      delete r.pts;delete r.stops;
+    }
+    const P=new Map(d.paths.map(p=>[p.id,p]));
+    attachStations(d);
+    d.lines=[];
+    for(const r of d.routes){
+      if(!r||!r.id)continue;
+      const legs=(r.legs||[]).filter(l=>P.get(l.p)&&P.get(l.p).pts.length>=2);
+      const ln={id:r.id,name:r.name||'路線',color:r.color||'#2a6fdb',op:r.op??1,w:r.w||5,style:r.style||'solid',g:r.g||null,sty:{},stops:[],loop:false,shape:'c',sym:'',u:0};
+      if(r.type==='bus'){
+        let poly=[];for(const l of legs){const q=P.get(l.p).pts.slice();if(l.r)q.reverse();poly=poly.concat(poly.length?q.slice(1):q)}
+        if(poly.length<2)continue;
+        Object.assign(ln,{type:'bus',shape:'s',w:Math.min(ln.w,4),pts:[poly[0],poly[poly.length-1]],geom:[poly],st:{}});
+        for(const k in r.st||{})if(r.st[k].s===0)ln.st[k]={s:0};
+        d.lines.push(ln);continue;
+      }
+      ln.type=TYPES[r.type]&&r.type!=='bus'?r.type:'rail';
+      const seen=new Set();
+      for(const l of legs){
+        const p=P.get(l.p),M=p.pts.map(proj);let tot=0;for(let i=1;i<M.length;i++)tot+=Math.hypot(M[i].x-M[i-1].x,M[i].y-M[i-1].y);
+        const near=[];
+        for(const s of d.stations){const c=closest(M,proj([s.lat,s.lng]));if(c&&c.d*Math.cos(s.lat*Math.PI/180)<=STN_M)near.push({s,a:l.r?tot-c.along:c.along})}
+        near.sort((x,y)=>x.a-y.a);
+        for(const n of near){if(seen.has(n.s.id))continue;seen.add(n.s.id);const c=(r.st||{})[n.s.id]||{};if(c.s===0)continue;
+          ln.stops.push({s:n.s.id,w:c.tri?'f':''});if(ln.type==='ferry')n.s.kind='port'}
+      }
+      if(ln.type==='ferry'){ln.style='dash';ln.legc={}}
+      d.lines.push(ln);
+    }
+    delete d.routes;d._mig=true;
   }
   return d;
+}
+/* 経路から60m以内の駅を、経路上の点（頂点）に載せる */
+function attachStations(d){
+  for(const s of d.stations){
+    let best=null;
+    for(const p of d.paths){
+      if(!p.pts||p.pts.length<2)continue;
+      const M=p.pts.map(proj),c=closest(M,proj([s.lat,s.lng]));
+      if(c&&c.d*Math.cos(s.lat*Math.PI/180)<=STN_M&&(!best||c.d<best.c.d))best={p,c,M};
+    }
+    if(!best)continue;
+    const{p,c,M}=best,a=M[c.j],b=M[c.j+1];
+    const q=CRS.unproject(L.point(a.x+(b.x-a.x)*c.t,a.y+(b.y-a.y)*c.t)),pt=r7([q.lat,q.lng]);
+    const near=i=>Math.hypot(M[i].x-(a.x+(b.x-a.x)*c.t),M[i].y-(a.y+(b.y-a.y)*c.t))<3;
+    if(near(c.j)){s.lat=p.pts[c.j][0];s.lng=p.pts[c.j][1]}
+    else if(near(c.j+1)){s.lat=p.pts[c.j+1][0];s.lng=p.pts[c.j+1][1]}
+    else{p.pts.splice(c.j+1,0,pt);s.lat=pt[0];s.lng=pt[1]}
+  }
 }
 function norm(d){
   if(!d||typeof d!=='object')d={};
   for(const c of COLS)d[c]=Array.isArray(d[c])?d[c].filter(o=>o&&o.id):[];
   d.del=d.del||{};d.hidden=d.hidden||{};d.closed=d.closed||{};
-  for(const p of d.paths){p.pts=Array.isArray(p.pts)?p.pts:[];p.curve=p.curve!==false;p.name=p.name||'経路'}
-  for(const r of d.routes){r.legs=Array.isArray(r.legs)?r.legs:[];r.sty=r.sty||{};r.st=r.st||{};r.style=STYLES[r.style]?r.style:'solid';
-    r.op=typeof r.op==='number'?r.op:1;r.g=r.g||null;r.color=/^#[0-9a-f]{6}$/i.test(r.color)?r.color:'#0068b7';r.type=TYPES[r.type]?r.type:'bus';r.name=r.name||'路線'}
-  for(const s of d.stations){s.ic=s.ic==='b'?'b':'w';s.join=s.join!==false;s.lat=+s.lat;s.lng=+s.lng}
-  for(const g of d.groups){g.parent=g.parent||null;g.name=g.name||'グループ'}
+  for(const p of d.paths){p.pts=Array.isArray(p.pts)?p.pts:[];p.curve=p.curve!==false;p.kind=PKINDS[p.kind]?p.kind:'rail';p.name=p.name||''}
+  for(const s of d.stations){s.kind=SKINDS[s.kind]?s.kind:'st';s.ic=s.ic==='b'?'b':'w';s.join=s.join!==false;s.lat=+s.lat;s.lng=+s.lng;s.name=s.name||'駅'}
+  for(const ln of d.lines){
+    ln.type=TYPES[ln.type]?ln.type:'rail';ln.name=ln.name||'路線';
+    ln.color=/^#[0-9a-f]{6}$/i.test(ln.color)?ln.color:'#2a6fdb';ln.sym=ln.sym||'';ln.shape=SHAPES[ln.shape]?ln.shape:(ln.type==='bus'?'s':'c');
+    ln.op=typeof ln.op==='number'?ln.op:1;ln.w=Math.max(1,Math.min(16,+ln.w||(TRACKT.has(ln.type)?5:3)));
+    ln.style=STYLES[ln.style]?ln.style:'solid';ln.sty=ln.sty||{};ln.g=ln.g||null;ln.loop=!!ln.loop;
+    ln.stops=Array.isArray(ln.stops)?ln.stops.filter(x=>x&&x.s).map(x=>({s:x.s,w:x.w==='f'||x.w==='b'?x.w:''})):[];
+    if(ln.type==='bus'){ln.pts=Array.isArray(ln.pts)?ln.pts:[];ln.geom=Array.isArray(ln.geom)?ln.geom:[];ln.st=ln.st||{}}
+    if(ln.type==='ferry')ln.legc=ln.legc||{};
+  }
+  for(const g of d.groups){g.parent=g.parent||null;g.name=g.name||'グループ';g.color=/^#[0-9a-f]{6}$/i.test(g.color||'')?g.color:''}
   return d;
 }
-/* 端末間マージ：要素ごとに新しい方、削除記録が新しければ消す（Code.gs と同じ規則） */
 function mergeData(a,b){
   const del={...(a.del||{})};
   for(const[k,v]of Object.entries(b.del||{}))if(!(del[k]>=v))del[k]=v;
@@ -195,42 +366,96 @@ function mergeData(a,b){
   return out;
 }
 
+/* ================= 幾何 ================= */
+const CRS=L.CRS.EPSG3857;
+const proj=ll=>CRS.project(L.latLng(+ll[0],+ll[1]));
+const key=ll=>(+ll[0]).toFixed(6)+','+(+ll[1]).toFixed(6);
+const dist=(a,b)=>{const c=Math.cos(a[0]*Math.PI/180);return Math.hypot(a[0]-b[0],(a[1]-b[1])*c)*111320};
+function closest(m,q){
+  let best=null,acc=0;
+  for(let j=0;j<m.length-1;j++){
+    const a=m[j],b=m[j+1],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy,l=Math.sqrt(l2);
+    let t=l2?((q.x-a.x)*dx+(q.y-a.y)*dy)/l2:0;t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(a.x+dx*t-q.x,a.y+dy*t-q.y);
+    if(!best||d<best.d)best={j,t,d,along:acc+l*t};
+    acc+=l;
+  }
+  return best;
+}
+/* Catmull-Rom 曲線で区間 i を補間（両端を含む） */
+function segPts(P,i,curve){
+  const p1=P[i],p2=P[i+1];
+  if(!curve||P.length<3)return[p1,p2];
+  const p0=P[i-1]||{x:2*p1.x-p2.x,y:2*p1.y-p2.y},p3=P[i+2]||{x:2*p2.x-p1.x,y:2*p2.y-p1.y};
+  const N=Math.max(1,Math.min(24,Math.ceil(Math.hypot(p2.x-p1.x,p2.y-p1.y)/30)));
+  const out=[];
+  for(let k=0;k<=N;k++){
+    const t=k/N,t2=t*t,t3=t2*t,f=(a,b,c,d)=>0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3);
+    out.push({x:f(p0.x,p1.x,p2.x,p3.x),y:f(p0.y,p1.y,p2.y,p3.y)});
+  }
+  return out;
+}
+function segNormals(px){
+  const n=[];
+  for(let i=0;i<px.length-1;i++){const dx=px[i+1].x-px[i].x,dy=px[i+1].y-px[i].y,l=Math.hypot(dx,dy);n.push(l>1e-6?{x:-dy/l,y:dx/l}:null)}
+  let prev=null;for(let i=0;i<n.length;i++){if(n[i])prev=n[i];else n[i]=prev}
+  prev=null;for(let i=n.length-1;i>=0;i--){if(n[i])prev=n[i];else n[i]=prev||{x:0,y:-1}}
+  if(!n.length)n.push({x:0,y:-1});
+  return n;
+}
+function offsetPts(px,nrm,off){
+  if(!off)return px;
+  return px.map((p,i)=>{
+    const a=nrm[i-1]||nrm[i]||nrm[nrm.length-1],b=nrm[i]||nrm[i-1];
+    let vx=a.x+b.x,vy=a.y+b.y,l=Math.hypot(vx,vy);if(l<1e-6){vx=b.x;vy=b.y;l=1}
+    vx/=l;vy/=l;const k=off/Math.max(.4,vx*b.x+vy*b.y);
+    return L.point(p.x+vx*k,p.y+vy*k);
+  });
+}
+class Heap{constructor(){this.a=[]}get size(){return this.a.length}
+  push(d,v){const a=this.a;a.push([d,v]);let i=a.length-1;while(i>0){const q=(i-1)>>1;if(a[q][0]<=a[i][0])break;[a[q],a[i]]=[a[i],a[q]];i=q}}
+  pop(){const a=this.a,top=a[0],last=a.pop();if(a.length){a[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<a.length&&a[l][0]<a[m][0])m=l;if(r<a.length&&a[r][0]<a[m][0])m=r;if(m===i)break;[a[m],a[i]]=[a[i],a[m]];i=m}}return top}}
+
 /* ================= 状態 ================= */
-let IX=null,S=null,cfg=null,mode='view',dragging=false,prepend=false,brush='dash',GEO={};
-const hist=[];
-let last={};
-const panel={tab:'routes',detail:null};
+let IX=null,S=null,cfg=null;
+let NET=null,ROUTE=new Map(),STLINES=new Map(),HIT=[];
+let SEL=null;            // {t:'line'|'group'|'stn'|'path',id}
+let TOOL={t:null};       // 操作中のツール
+let tab=VIEW?'lines':'build',hideMode=false,lastPtr='mouse',edOpen=true;
+const hist=[],fut=[];let last={};
 const curSave=()=>IX.list.find(x=>x.id===IX.cur)||IX.list[0];
-const cur=()=>S.routes.find(r=>r.id===S.active);
-const curPath=()=>S.paths.find(p=>p.id===S.apath);
 const byId=(c,id)=>S[c].find(o=>o.id===id);
 const strip=o=>JSON.stringify({...o,u:0});
 function rebase(){last={};for(const c of COLS)for(const o of S[c])last[o.id]=strip(o)}
 function loadState(){
   IX.cur=curSave().id;
   S=norm(migrate(ls.get(DKEY(IX.cur))));
-  const now=Date.now();for(const c of COLS)for(const o of S[c])if(!o.u)o.u=now;
+  const now=Date.now();for(const c of COLS)for(const o of S[c])if(!o.u||S._mig)o.u=now;
+  delete S._mig;
 }
-function persist(){
-  if(VIEW)return;
-  const it=curSave();ls.set(DKEY(it.id),S);
-  if(it.n!==S.routes.length){it.n=S.routes.length;ls.set(IKEY,IX)}
-}
+function persist(){if(VIEW)return;const it=curSave();ls.set(DKEY(it.id),S);if(it.n!==S.lines.length){it.n=S.lines.length;ls.set(IKEY,IX)}}
 function save(){
   const now=Date.now(),ids=new Set();let ch=false;
   for(const c of COLS)for(const o of S[c]){ids.add(o.id);if(last[o.id]!==strip(o)){o.u=now;delete S.del[o.id];ch=true}}
   for(const id in last)if(!ids.has(id)){S.del[id]=now;ch=true}
   rebase();persist();if(ch)later();
 }
-const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()};
-function commit(){save();render()}
-function render(){draw();renderPanel();renderTool()}
+const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut.length=0};
+function commit(){save();computeModel();render()}
+function undo(){if(!hist.length){note('これ以上戻せません');return}fut.push(JSON.stringify(S));S=norm(JSON.parse(hist.pop()));afterUndo()}
+function redo(){if(!fut.length){note('やり直せる操作はありません');return}hist.push(JSON.stringify(S));S=norm(JSON.parse(fut.pop()));afterUndo()}
+function afterUndo(){
+  if(SEL&&!byId({line:'lines',group:'groups',stn:'stations',path:'paths'}[SEL.t],SEL.id))SEL=null;
+  if(TOOL.t==='stops'&&!byId('lines',TOOL.line))setTool(null);
+  if(TOOL.t==='track'){TOOL.last=null;TOOL.ghost=null;TOOL.pid=null}
+  save();computeModel();render();
+}
 
 if(!VIEW){
   IX=ls.get(IKEY);
   if(!IX||!Array.isArray(IX.list)||!IX.list.length){
-    const old=ls.get(KEY),oc=ls.get(SKEY),id=uid();
-    IX={list:[{id,name:'保存データ1',room:oc?.room||roomOf('保存データ1'),n:old?.routes?.length||0}],cur:id,base:old?.base};
+    const old=ls.get(KEY_OLD),oc=ls.get(SKEY),id=uid();
+    IX={list:[{id,name:'保存データ1',room:oc?.room||roomOf('保存データ1'),n:0}],cur:id};
     if(old&&Array.isArray(old.routes))ls.set(DKEY(id),old);
     ls.set(IKEY,IX);
   }
@@ -246,609 +471,1093 @@ const BASES={
   photo:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
   osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19})
 };
-const map=L.map('map',{zoomControl:false,renderer:L.canvas({tolerance:8,padding:.5})}).setView(S.view?.c||[35.681,139.767],S.view?.z||13);
+const map=L.map('map',{zoomControl:false,tapHold:true,renderer:L.canvas({padding:.5})}).setView(S.view?.c||[35.681,139.767],S.view?.z||13);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
-let baseKey=BASES[IX?.base]?IX.base:'pale';
+L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
+map.attributionControl.addAttribution('道路・線路・駅名 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+let baseKey=BASES[prefs.base]?prefs.base:'pale';
 BASES[baseKey].addTo(map);$('#base').value=baseKey;
-$('#base').onchange=e=>{map.removeLayer(BASES[baseKey]);baseKey=e.target.value;BASES[baseKey].addTo(map);if(IX){IX.base=baseKey;ls.set(IKEY,IX)}};
+$('#base').onchange=e=>{map.removeLayer(BASES[baseKey]);baseKey=e.target.value;BASES[baseKey].addTo(map);prefs.base=baseKey;savePrefs()};
 map.on('moveend',()=>{if(VIEW)return;S.view={c:[map.getCenter().lat,map.getCenter().lng],z:map.getZoom()};persist()});
-map.on('zoomend viewreset',()=>draw());
-const lay=L.layerGroup().addTo(map);
-
-/* ================= 幾何計算 ================= */
-const CRS=L.CRS.EPSG3857;
-const proj=ll=>CRS.project(L.latLng(ll[0],ll[1]));
+map.on('zoomend viewreset',()=>{draw();drawOverlay()});
+const lay=L.layerGroup().addTo(map),ol=L.layerGroup().addTo(map);
 const tl=p=>map.layerPointToLatLng(p);
-/* Catmull-Rom 曲線で経路を補間。各サンプルは元の区間番号 seg を持つ */
-function sample(P,curve){
-  if(P.length<2)return P.map(p=>({x:p.x,y:p.y,seg:0}));
-  const out=[];
-  for(let i=0;i<P.length-1;i++){
-    const p1=P[i],p2=P[i+1];
-    if(!curve||P.length<3){out.push({x:p1.x,y:p1.y,seg:i});continue}
-    const p0=P[i-1]||{x:2*p1.x-p2.x,y:2*p1.y-p2.y},p3=P[i+2]||{x:2*p2.x-p1.x,y:2*p2.y-p1.y};
-    const N=Math.max(4,Math.min(24,Math.ceil(Math.hypot(p2.x-p1.x,p2.y-p1.y)/30)));
-    for(let k=0;k<N;k++){
-      const t=k/N,t2=t*t,t3=t2*t;
-      const f=(a,b,c,d)=>0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3);
-      out.push({x:f(p0.x,p1.x,p2.x,p3.x),y:f(p0.y,p1.y,p2.y,p3.y),seg:i});
+map.getContainer().addEventListener('pointerdown',e=>{lastPtr=e.pointerType||'mouse'},true);
+
+/* ================= 線路網と路線の経路 ================= */
+function buildNet(){
+  const nodes=new Map(),edges=new Map();
+  const nd=ll=>{const k=key(ll);let n=nodes.get(k);if(!n){n={k,ll:[+ll[0],+ll[1]],adj:[]};nodes.set(k,n)}return n};
+  for(const p of S.paths){
+    if(p.pts.length<2)continue;
+    const P=p.pts.map(proj);
+    for(let i=0;i<P.length-1;i++){
+      const A=nd(p.pts[i]),B=nd(p.pts[i+1]);if(A===B)continue;
+      const ll=segPts(P,i,p.curve).map(q=>{const l=CRS.unproject(L.point(q.x,q.y));return[l.lat,l.lng]});
+      ll[0]=A.ll;ll[ll.length-1]=B.ll;
+      let len=0;for(let j=1;j<ll.length;j++)len+=dist(ll[j-1],ll[j]);
+      const e={id:p.id+':'+i,pid:p.id,seg:i,a:A.k,b:B.k,ll,len:Math.max(len,.01),kind:p.kind};
+      edges.set(e.id,e);A.adj.push(e);B.adj.push(e);
     }
   }
-  const z=P[P.length-1];out.push({x:z.x,y:z.y,seg:P.length-2});
-  return out;
+  const sn=new Map();
+  for(const s of S.stations){
+    const k=key([s.lat,s.lng]);if(nodes.has(k)){sn.set(s.id,k);continue}
+    let best=null,bd=STN_M;for(const n of nodes.values()){const d=dist(n.ll,[s.lat,s.lng]);if(d<bd){bd=d;best=n.k}}
+    if(best)sn.set(s.id,best);
+  }
+  return{nodes,edges,sn};
 }
-function closest(m,q){
-  let best=null,acc=0;
-  for(let j=0;j<m.length-1;j++){
-    const a=m[j],b=m[j+1],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy,l=Math.sqrt(l2);
-    let t=l2?((q.x-a.x)*dx+(q.y-a.y)*dy)/l2:0;t=Math.max(0,Math.min(1,t));
-    const d=Math.hypot(a.x+dx*t-q.x,a.y+dy*t-q.y);
-    if(!best||d<best.d)best={j,t,d,along:acc+l*t};
-    acc+=l;
+function spFrom(k){
+  const dist=new Map([[k,0]]),prev=new Map(),H=new Heap();H.push(0,k);
+  while(H.size){
+    const[d,u]=H.pop();if(d>dist.get(u))continue;
+    const n=NET.nodes.get(u);if(!n)continue;
+    for(const e of n.adj){const v=e.a===u?e.b:e.a,nd=d+e.len;if(nd<(dist.get(v)??Infinity)){dist.set(v,nd);prev.set(v,{p:u,e});H.push(nd,v)}}
+  }
+  return{dist,prev};
+}
+function stepsTo(sp,t){
+  if(!sp.dist.has(t))return null;
+  const out=[];let u=t,g=0;
+  while(sp.prev.has(u)&&g++<1e6){const{p,e}=sp.prev.get(u);out.push({e,rev:e.a!==p});u=p}
+  return out.reverse();
+}
+const stepsLL=steps=>{const ll=[];for(const st of steps){let q=st.e.ll;if(st.rev)q=q.slice().reverse();for(const p of(ll.length?q.slice(1):q))ll.push(p)}return ll};
+function polyLen(ll){let t=0;for(let i=1;i<ll.length;i++)t+=dist(ll[i-1],ll[i]);return t}
+function computeModel(){
+  NET=buildNet();ROUTE=new Map();STLINES=new Map();
+  const cache=new Map(),sp=k=>{let r=cache.get(k);if(!r){r=spFrom(k);cache.set(k,r)}return r};
+  const addSt=(sid,id)=>{let s=STLINES.get(sid);if(!s)STLINES.set(sid,s=new Set());s.add(id)};
+  for(const ln of S.lines){
+    if(TRACKT.has(ln.type)){
+      const ks=ln.stops.map(x=>NET.sn.get(x.s)||null),n=ks.length,legs=[];let len=0,broken=false;
+      const cnt=ln.loop&&n>2?n:Math.max(0,n-1);
+      for(let i=0;i<cnt;i++){
+        const a=ks[i],b=ks[(i+1)%n];let steps=null;
+        if(a&&b)steps=a===b?[]:stepsTo(sp(a),b);
+        if(!steps){legs.push(null);broken=true;continue}
+        const l=steps.reduce((t,s)=>t+s.e.len,0);len+=l;legs.push({steps,ll:stepsLL(steps),len:l});
+      }
+      ROUTE.set(ln.id,{legs,len,broken,ks});
+      for(const x of ln.stops)addSt(x.s,ln.id);
+    }else if(ln.type==='bus'){
+      const poly=[];for(const g of ln.geom||[])for(const p of(poly.length?g.slice(1):g))poly.push(p);
+      const M=poly.map(proj),stops=[];
+      if(M.length>1)for(const s of S.stations){
+        if(s.kind==='port')continue;
+        const c=closest(M,proj([s.lat,s.lng]));
+        if(c&&c.d*Math.cos(s.lat*Math.PI/180)<=STN_M){
+          const a=M[c.j],b=M[c.j+1],q=CRS.unproject(L.point(a.x+(b.x-a.x)*c.t,a.y+(b.y-a.y)*c.t));
+          stops.push({sid:s.id,a:c.along,at:[q.lat,q.lng]});
+        }
+      }
+      stops.sort((x,y)=>x.a-y.a);
+      for(const st of stops)if((ln.st[st.sid]||{}).s!==0)addSt(st.sid,ln.id);
+      ROUTE.set(ln.id,{poly,len:polyLen(poly),stops});
+    }else{
+      const ids=ln.stops.map(x=>x.s),legs=[];let len=0;
+      const cnt=ln.loop&&ids.length>2?ids.length:Math.max(0,ids.length-1);
+      for(let i=0;i<cnt;i++){
+        const a=byId('stations',ids[i]),b=byId('stations',ids[(i+1)%ids.length]);
+        if(!a||!b){legs.push(null);continue}
+        let ll=ln.legc[a.id+'>'+b.id];if(!ll&&ln.legc[b.id+'>'+a.id])ll=ln.legc[b.id+'>'+a.id].slice().reverse();
+        if(!ll)ll=[[a.lat,a.lng],[b.lat,b.lng]];
+        const l=polyLen(ll);len+=l;legs.push({ll,len:l});
+      }
+      for(const x of ln.stops)addSt(x.s,ln.id);
+      ROUTE.set(ln.id,{legs,len});
+    }
+  }
+}
+const hiddenLine=ln=>{if(S.hidden[ln.id])return true;let g=ln.g,k=0;while(g&&k++<50){if(S.hidden[g])return true;g=byId('groups',g)?.parent}return false};
+const inGroupTree=(gid,root)=>{let g=gid,k=0;while(g&&k++<50){if(g===root)return true;g=byId('groups',g)?.parent}return false};
+function complexOf(s){return S.stations.filter(o=>o!==s&&o.join&&s.join&&dist([s.lat,s.lng],[o.lat,o.lng])<=CPLX_M)}
+
+/* ================= 描画 ================= */
+const zs=z=>z<12?Math.max(.45,.45+.55*(z-9)/3):Math.min(1.45,1+(z-12)*.15);
+const stR=z=>z<=11?Math.max(2.5,4.3-(11-z)*.6):z<=12?4.3+(z-11)*.7:z<=15?5+(z-12)*.8:7.4;
+const dashOf=(st,w)=>st==='dash'?`${(w*2.4).toFixed(1)} ${(w*1.6).toFixed(1)}`:st==='dot'?`0.1 ${(w*1.9).toFixed(1)}`:null;
+function focusLine(){return TOOL.t==='stops'?TOOL.line:(TOOL.t==='bus'||TOOL.t==='ferry')&&TOOL.edit?TOOL.edit:SEL?.t==='line'?SEL.id:null}
+function draw(){
+  lay.clearLayers();HIT=[];
+  if(!NET)return;
+  const z=map.getZoom(),k=zs(z),R=stR(z),fl=focusLine(),fg=SEL?.t==='group'?SEL.id:null;
+  const focused=ln=>fl?ln.id===fl:fg?inGroupTree(ln.g,fg):true;
+  const anyFocus=!!(fl||fg),faint=TOOL.t==='stops';
+  const EP=new Map(),ep=e=>{let r=EP.get(e.id);if(!r){const px=e.ll.map(p=>map.latLngToLayerPoint(p));r={px,nrm:segNormals(px)};EP.set(e.id,r)}return r};
+
+  /* 線路（経路）そのもの：灰色 */
+  for(const e of NET.edges.values()){
+    const c=e.kind==='tram'?'#aaa39c':e.kind==='rope'?'#7d8794':'#958e87';
+    L.polyline(e.ll,{color:c,weight:Math.max(1.5,3*k),opacity:.9,dashArray:e.kind==='rope'?'2 6':null,interactive:false}).addTo(lay);
+    if(!VIEW)HIT.push({t:'edge',id:e.id,px:ep(e).px,w:3});
+  }
+
+  /* 鉄道系の路線：同じ線路を通る路線は横に並べる */
+  const vis=ln=>!hiddenLine(ln);
+  const onEdge=new Map();
+  for(const ln of S.lines){if(!TRACKT.has(ln.type)||!vis(ln))continue;for(const lg of ROUTE.get(ln.id).legs)if(lg)for(const st of lg.steps){const a=onEdge.get(st.e.id)||[];if(!a.includes(ln))a.push(ln);onEdge.set(st.e.id,a)}}
+  const wOf=ln=>ln.w*k;
+  const offOf=(eid,ln)=>{const a=onEdge.get(eid);if(!a)return 0;let x=-(a.reduce((t,l)=>t+wOf(l),0)+a.length-1)/2;for(const l of a){if(l===ln)return x+wOf(l)/2;x+=wOf(l)+1}return 0};
+  const items=[];
+  for(const ln of S.lines){
+    if(!vis(ln))continue;const R0=ROUTE.get(ln.id);
+    if(TRACKT.has(ln.type)){
+      R0.legs.forEach((lg,i)=>{
+        if(!lg){const a=byId('stations',ln.stops[i]?.s),b=byId('stations',ln.stops[(i+1)%ln.stops.length]?.s);
+          if(a&&b&&!VIEW)L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:'#d64545',weight:2,dashArray:'4 6',interactive:false}).addTo(lay);return}
+        if(!lg.steps.length)return;
+        const px=[];for(const st of lg.steps){const P=ep(st.e);let q=offsetPts(P.px,P.nrm,offOf(st.e.id,ln));if(st.rev)q=q.slice().reverse();for(const p of(px.length?q.slice(1):q))px.push(p)}
+        items.push({ln,px,st:ln.sty[i]||ln.style,leg:i});
+      });
+    }else if(ln.type==='bus'){if(R0.poly.length>1)items.push({ln,px:R0.poly.map(p=>map.latLngToLayerPoint(p)),st:ln.style,leg:-1})}
+    else R0.legs.forEach((lg,i)=>{if(lg)items.push({ln,px:lg.ll.map(p=>map.latLngToLayerPoint(p)),st:ln.sty[i]||ln.style,leg:i})});
+  }
+  for(const it of items){if(anyFocus&&!focused(it.ln))continue;if(it.ln.op<.99)continue;
+    L.polyline(it.px.map(tl),{color:CASING,weight:wOf(it.ln)+3,opacity:.9,interactive:false}).addTo(lay)}
+  for(const it of items){
+    const ln=it.ln,m=anyFocus&&!focused(ln),w=m?Math.max(1.2,wOf(ln)*.45):wOf(ln)+(ln.id===fl?1:0);
+    const ll=it.px.map(tl),col=m?mix(ln.color,'#ffffff',.5):ln.color,op=(m&&faint?.35:1)*ln.op;
+    L.polyline(ll,{color:col,weight:w,opacity:op,dashArray:dashOf(it.st,w),lineCap:it.st==='dash'?'butt':'round',lineJoin:'round',interactive:false}).addTo(lay);
+    if(ln.type==='ropeway'&&!m)L.polyline(ll,{color:col,weight:w+8,opacity:op,dashArray:'2 14',lineCap:'butt',interactive:false}).addTo(lay);
+    HIT.push({t:'line',id:ln.id,px:it.px,w,leg:it.leg});
+  }
+
+  /* バス停（経路上の小さな輪、端は四角） */
+  for(const ln of S.lines){
+    if(ln.type!=='bus'||!vis(ln)||(anyFocus&&!focused(ln)))continue;
+    const R0=ROUTE.get(ln.id);if(R0.poly.length<2)continue;
+    const ring=(ll,r)=>L.circleMarker(ll,{radius:r,color:ln.color,weight:2,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(lay);
+    ring(R0.poly[0],3.6*k+1);ring(R0.poly[R0.poly.length-1],3.6*k+1);
+    if(z>=13)for(const st of R0.stops){
+      if((ln.st[st.sid]||{}).s===0)continue;
+      const s=byId('stations',st.sid);
+      L.polyline([st.at,[s.lat,s.lng]],{color:INK,weight:1.5,opacity:.5,dashArray:'3 4',interactive:false}).addTo(lay);
+      ring(st.at,2.8*k+1);
+    }
+  }
+
+  /* 駅：止まる路線をまたぐ白いカプセル、乗換駅どうしは帯でつなぐ */
+  const ent=new Map();
+  for(const ln of S.lines){
+    if(!TRACKT.has(ln.type)||!vis(ln))continue;
+    const R0=ROUTE.get(ln.id),n=ln.stops.length,nl=R0.legs.length;
+    ln.stops.forEach((x,i)=>{
+      const kk=R0.ks[i];if(!kk)return;
+      let st=null,out=true;
+      if(i<nl&&R0.legs[i]&&R0.legs[i].steps.length)st=R0.legs[i].steps[0];
+      else{const j=i>0?i-1:(ln.loop&&nl===n?nl-1:-1);if(j>=0&&R0.legs[j]&&R0.legs[j].steps.length){const s2=R0.legs[j].steps;st=s2[s2.length-1];out=false}}
+      if(!st)return;
+      const e=st.e,P=ep(e),idx=e.a===kk?0:P.px.length-1,nm=P.nrm[Math.min(idx,P.nrm.length-1)],off=offOf(e.id,ln);
+      const p=P.px[idx],q=idx===0?P.px[1]:P.px[idx-1];
+      let tx=idx===0?q.x-p.x:p.x-q.x,ty=idx===0?q.y-p.y:p.y-q.y;const tl2=Math.hypot(tx,ty)||1;tx/=tl2;ty/=tl2;
+      const sg=out?(kk===e.a?1:-1):(kk===e.b?1:-1);
+      const E=ent.get(x.s)||[];ent.set(x.s,E);
+      if(!E.some(o=>o.ln===ln))E.push({ln,pt:L.point(p.x+nm.x*off,p.y+nm.y*off),n:nm,dir:{x:tx*sg,y:ty*sg},w:x.w,c:p});
+    });
+  }
+  const cpx=new Map(S.stations.map(s=>[s.id,map.latLngToLayerPoint([s.lat,s.lng])]));
+  const drawn=new Set();
+  for(const s of S.stations){
+    if(!s.join)continue;
+    for(const o of complexOf(s)){const kp=[s.id,o.id].sort().join();if(drawn.has(kp))continue;drawn.add(kp);
+      const a=[s.lat,s.lng],b=[o.lat,o.lng];
+      L.polyline([a,b],{color:INK,weight:R*1.2+3,interactive:false}).addTo(lay);
+      L.polyline([a,b],{color:'#fff',weight:R*1.2,interactive:false}).addTo(lay);
+    }
+  }
+  const lblAt={};
+  for(const s of S.stations){
+    const E=(ent.get(s.id)||[]).filter(e=>!(anyFocus&&!focused(e.ln)&&faint));
+    const blk=s.ic==='b',rim=blk?'#fff':INK,fill=blk?INK:'#fff';
+    let A,B,r=R;
+    if(E.length){
+      r=Math.max(R,...E.map(e=>wOf(e.ln)/2+1.5));
+      const n0=E[0].n,c=E[0].c;let mn=Infinity,mx=-Infinity;
+      for(const e of E){const d=(e.pt.x-c.x)*n0.x+(e.pt.y-c.y)*n0.y;mn=Math.min(mn,d);mx=Math.max(mx,d)}
+      A=L.point(c.x+n0.x*mn,c.y+n0.y*mn);B=L.point(c.x+n0.x*mx,c.y+n0.y*mx);
+    }else{A=B=cpx.get(s.id);r=s.kind==='tram'||s.kind==='bus'?R*.75:R*.85}
+    if(A.distanceTo(B)<.5){
+      L.circleMarker(tl(A),{radius:r+1.2,stroke:false,fillColor:rim,fillOpacity:1,interactive:false}).addTo(lay);
+      L.circleMarker(tl(A),{radius:r-.3,stroke:false,fillColor:fill,fillOpacity:1,interactive:false}).addTo(lay);
+    }else{
+      L.polyline([tl(A),tl(B)],{color:rim,weight:2*r+2.5,interactive:false}).addTo(lay);
+      L.polyline([tl(A),tl(B)],{color:fill,weight:2*r-.5,interactive:false}).addTo(lay);
+    }
+    if(s.kind==='port')L.circleMarker(tl(A),{radius:r*.45,stroke:false,fillColor:blk?'#fff':'#2b6c9a',fillOpacity:1,interactive:false}).addTo(lay);
+    for(const e of E){
+      if(!e.w)continue;
+      const d=e.w==='b'?{x:-e.dir.x,y:-e.dir.y}:e.dir,px={x:-d.y,y:d.x},P=e.pt,sz=Math.max(3.5,r*.85);
+      L.polygon([L.point(P.x+d.x*sz,P.y+d.y*sz),L.point(P.x-d.x*sz*.6+px.x*sz*.7,P.y-d.y*sz*.6+px.y*sz*.7),L.point(P.x-d.x*sz*.6-px.x*sz*.7,P.y-d.y*sz*.6-px.y*sz*.7)].map(tl),
+        {stroke:false,fillColor:blk?'#fff':e.ln.color,fillOpacity:1,interactive:false}).addTo(lay);
+    }
+    HIT.push({t:'stn',id:s.id,A,B,r:r+2});
+    if(z>=12||(TOOL.t==='stops'&&z>=10)){
+      const lp=A.x>B.x?A:B,lk=Math.round(lp.x/8)+','+Math.round(lp.y/8),kk=lblAt[lk]=(lblAt[lk]||0)+1;
+      L.marker(tl(lp),{icon:L.divIcon({className:'lbl',html:`<span style="left:${r+5}px;top:${-9+(kk-1)*16}px">${esc(s.name)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(lay);
+    }
+  }
+
+  /* 停車駅の編集：すべての駅に丸い印 */
+  if(TOOL.t==='stops'){
+    const ln=byId('lines',TOOL.line);if(ln){
+      const tiers=stopTiers(ln);
+      for(const s of S.stations){
+        const t=tiers.get(s.id);if(!t)continue;
+        const ll=[s.lat,s.lng];
+        if(t==='stop'){
+          L.circleMarker(ll,{radius:10,stroke:false,fillColor:INK,fillOpacity:1,interactive:false}).addTo(lay);
+          L.circleMarker(ll,{radius:8.3,stroke:false,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(lay);
+          L.circleMarker(ll,{radius:6,stroke:false,fillColor:ln.color,fillOpacity:1,interactive:false}).addTo(lay);
+        }else{
+          const st={on:['#fff','#7d7872',7.5],reach:['#e6e3df','#a8a39d',6.5],no:['#d6d3cf','#b9b5b0',6.5]}[t];
+          L.circleMarker(ll,{radius:st[2],color:st[1],weight:2,fillColor:st[0],fillOpacity:1,dashArray:t==='no'?'2 3':null,interactive:false}).addTo(lay);
+        }
+        const p=cpx.get(s.id);HIT.push({t:'mk',id:s.id,x:p.x,y:p.y,r:12});
+      }
+    }
+  }
+}
+function pickAny(lp,kinds){
+  let best=null,bd=Infinity;
+  for(const h of HIT){
+    if(!kinds.includes(h.t))continue;
+    let d;
+    if(h.px){d=Infinity;for(let i=0;i<h.px.length-1;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(lp,h.px[i],h.px[i+1]));d-=h.w/2}
+    else if(h.A)d=L.LineUtil.pointToSegmentDistance(lp,h.A,h.B)-h.r;
+    else d=lp.distanceTo(L.point(h.x,h.y))-h.r;
+    const tol=lastPtr==='touch'?12:7;
+    if(d<=tol&&d<bd){bd=d;best=h}
   }
   return best;
 }
-function segNormals(px){
-  const n=[];
-  for(let i=0;i<px.length-1;i++){const dx=px[i+1].x-px[i].x,dy=px[i+1].y-px[i].y,l=Math.hypot(dx,dy);n.push(l>1e-6?{x:-dy/l,y:dx/l}:null)}
-  let prev=null;for(let i=0;i<n.length;i++){if(n[i])prev=n[i];else n[i]=prev}
-  prev=null;for(let i=n.length-1;i>=0;i--){if(n[i])prev=n[i];else n[i]=prev||{x:0,y:-1}}
-  return n;
+const pick=(lp,...order)=>{for(const k of order){const h=pickAny(lp,k);if(h)return h}return null};
+
+/* ================= 地図上のツール ================= */
+function setTool(t,opt={}){
+  if(VIEW)return;
+  if(TOOL.t==='stops'&&t!=='stops'){const ln=byId('lines',TOOL.line);if(ln&&ln.stops.length<2&&!opt.keepEmpty)note(`${ln.name}：停車駅が2つ以上になると路線になります`)}
+  TOOL={t,...opt};
+  if(t)map.doubleClickZoom.disable();else map.doubleClickZoom.enable();
+  if(t==='track')Object.assign(TOOL,{last:null,pid:null,pre:false,ghost:null});
+  if(t==='bus')Object.assign(TOOL,{pts:opt.pts||[],geom:opt.geom||[]});
+  if(t==='ferry')Object.assign(TOOL,{stops:opt.stops||[],legc:opt.legc||{}});
+  hideTouch();render();
 }
-/* 並走表示用に線を横へずらす（正＝進行方向の右） */
-function offsetPts(px,nrm,off){
-  if(!off)return px;
-  return px.map((p,i)=>{
-    const a=nrm[i-1]||nrm[i],b=nrm[i]||nrm[i-1];
-    let vx=a.x+b.x,vy=a.y+b.y,l=Math.hypot(vx,vy);
-    if(l<1e-6){vx=b.x;vy=b.y;l=1}
-    vx/=l;vy/=l;
-    const k=off/Math.max(.4,vx*b.x+vy*b.y);
-    return L.point(p.x+vx*k,p.y+vy*k);
-  });
+function modeColour(){
+  if(!TOOL.t)return'transparent';
+  if(TOOL.t==='track')return MODE_COL[prefs.tkind==='rail'?'track':prefs.tkind];
+  if(TOOL.t==='stops')return byId('lines',TOOL.line)?.color||'#d777ed';
+  return MODE_COL[TOOL.t]||'#888';
 }
-function buildGeo(){
-  const G={};
-  for(const p of S.paths){
-    if(p.pts.length<2)continue;
-    const m=sample(p.pts.map(proj),p.curve);
-    const ll=m.map(q=>CRS.unproject(L.point(q.x,q.y)));
-    const px=ll.map(x=>map.latLngToLayerPoint(x));
-    let tot=0;for(let j=1;j<m.length;j++)tot+=Math.hypot(m[j].x-m[j-1].x,m[j].y-m[j-1].y);
-    G[p.id]={p,m,ll,px,tot,near:[],nrm:segNormals(px)};
+function renderTools(){
+  const mc=modeColour();document.documentElement.style.setProperty('--mode',mc);
+  $('#aura').classList.toggle('on',!!TOOL.t);
+  const tb=$('#tbar');let h='';
+  const seg=(k,opts,cur)=>`<span class="seg">${Object.entries(opts).map(([v,t])=>`<button class="btn${cur===v?' on':''}" data-pref="${k}" data-v="${v}">${t}</button>`).join('')}</span>`;
+  const sw=(k,t)=>`<button class="sw-btn${prefs[k]?' on':''}" data-toggle="${k}">${t}</button>`;
+  if(TOOL.t==='track')h=seg('tkind',PKINDS,prefs.tkind)+seg('trace',{free:'手描き',real:'線路に沿う',road:'道路に沿う'},prefs.trace)+sw('curve','曲線')+sw('keep','続けて敷く');
+  if(TOOL.t==='station')h=seg('skind',SKINDS,prefs.skind)+sw('real','実在の駅名');
+  if(TOOL.t==='bus')h=seg('btrace',{road:'道路に沿う',free:'直線'},prefs.btrace);
+  if(TOOL.t==='ferry')h=seg('ftrace',{ferry:'航路に沿う',free:'直線'},prefs.ftrace);
+  tb.innerHTML=h;tb.hidden=!h;
+  document.documentElement.style.setProperty('--notes-b',h&&matchMedia('(max-width:600px)').matches?'58px':'10px');
+  renderNotes();
+}
+$('#tbar').onclick=e=>{
+  const b=e.target.closest('[data-pref]'),t=e.target.closest('[data-toggle]');
+  if(b){prefs[b.dataset.pref]=b.dataset.v;savePrefs();renderTools();if(b.dataset.pref==='tkind'){TOOL.last=null;TOOL.ghost=null;drawOverlay()}}
+  if(t){prefs[t.dataset.toggle]=!prefs[t.dataset.toggle];savePrefs();renderTools()}
+};
+let msgT=0,msgText='',msgBad=false;
+function note(t,bad){msgText=t;msgBad=!!bad;clearTimeout(msgT);if(t)msgT=setTimeout(()=>{msgText='';renderNotes()},4500);renderNotes()}
+function renderNotes(){
+  const n=$('#notes');let d='';
+  const cross=`<button class="ib" data-n="exit" aria-label="やめる">${icon('x')}</button>`;
+  if(TOOL.t==='track')d=TOOL.last?'経路を敷設中（最後の点で終了）':'経路を敷設中';
+  if(TOOL.t==='station')d='駅を設置中';
+  if(TOOL.t==='delete')d='削除中';
+  if(TOOL.t==='edit')d=TOOL.pid?'経路を編集中（点をドラッグ）':'経路を編集中（経路をタップ）';
+  if(TOOL.t==='bus')d=`${TOOL.edit?'バス路線の経路を編集':'新しいバス路線'}：${TOOL.pts.length}点 <button class="btn" data-n="cancel">キャンセル</button><button class="btn on" data-n="finish">${TOOL.edit?'保存':'路線にする'}</button>`;
+  if(TOOL.t==='ferry')d=`${TOOL.edit?'航路を編集':'新しいフェリー航路'}：${TOOL.stops.length}港 <button class="btn" data-n="cancel">キャンセル</button><button class="btn on" data-n="finish">${TOOL.edit?'保存':'路線にする'}</button>`;
+  if(TOOL.t==='stops'){const ln=byId('lines',TOOL.line);d=`停車駅を編集中：${esc(ln?.name)} ${ln?.stops.length||0}駅 <button class="btn on" data-n="done">完了</button>`}
+  let h=d?`<div class="desc"><span class="sq"></span><span>${d}</span>${cross}</div>`:'';
+  if(TOOL.t==='stops')h+=`<div class="msg muted">${lastPtr==='touch'?'丸をタップで追加・削除、長押しで片方向':'丸をクリックで追加・削除、右クリックで片方向'}</div>`;
+  if(msgText)h+=`<div class="msg${msgBad?' bad':''}">${esc(msgText)}</div>`;
+  n.innerHTML=h;n.hidden=!h;
+}
+$('#notes').onclick=e=>{
+  const b=e.target.closest('[data-n]');if(!b)return;const k=b.dataset.n;
+  if(k==='exit'||k==='done'||k==='cancel')setTool(null);
+  if(k==='finish'){if(TOOL.t==='bus')finishBus();if(TOOL.t==='ferry')finishFerry()}
+};
+
+/* タッチ：1回目のタップで予告、もう一度か ✓ で確定 */
+function showTouch(ll,kinds=['ok','back','stop']){
+  const t=$('#touch'),p=map.latLngToContainerPoint(ll),W=map.getSize();
+  t.innerHTML=kinds.map(k=>`<button class="${k}" data-t="${k}" aria-label="${{ok:'確定',back:'取り消す',stop:'やめる'}[k]}">${icon(k==='stop'?'x':k)}</button>`).join('');
+  t.hidden=false;
+  const w=kinds.length*48,h=44,x=Math.max(8,Math.min(W.x-w-8,p.x+30)),y=Math.max(8,Math.min(W.y-h-8,p.y-h-30));
+  t.style.left=x+'px';t.style.top=(y+parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')))+'px';
+}
+function hideTouch(){$('#touch').hidden=true}
+$('#touch').onclick=e=>{
+  const b=e.target.closest('[data-t]');if(!b)return;const k=b.dataset.t;
+  if(TOOL.t==='track'){
+    if(k==='ok'&&TOOL.ghost)placeSeg(TOOL.ghost.sp);
+    if(k==='back'){if(TOOL.ghost){TOOL.ghost=null;TOOL.last=null;TOOL.pid=null}else undo();hideTouch();drawOverlay()}
+    if(k==='stop'){endRun();hideTouch()}
+  }else if(TOOL.t==='station'||TOOL.t==='delete'){
+    if(k==='ok'&&TOOL.ghost){TOOL.t==='station'?placeStation(TOOL.ghost.sp):doDelete(TOOL.ghost.h)}
+    if(k!=='ok'){TOOL.ghost=null;drawOverlay()}
+    hideTouch();
+  }else hideTouch();
+};
+
+/* 予告の線や点など（ツール用の上書き表示） */
+let mouseLL=null;
+function drawOverlay(){
+  ol.clearLayers();
+  const mc=modeColour();
+  if(TOOL.t==='track'){
+    if(TOOL.last){
+      L.circleMarker(TOOL.last,{radius:6,color:mc,weight:3,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(ol);
+      const g=TOOL.ghost;
+      if(g){L.polyline(g.seg||[TOOL.last,g.to],{color:mc,weight:4,opacity:g.seg?.9:.5,dashArray:'8 6',interactive:false}).addTo(ol);
+        L.circleMarker(g.to,{radius:10,color:mc,weight:2,fillOpacity:0,interactive:false}).addTo(ol)}
+      else if(mouseLL&&lastPtr!=='touch')L.polyline([TOOL.last,mouseLL],{color:mc,weight:3,opacity:.6,dashArray:'6 6',interactive:false}).addTo(ol);
+    }
   }
+  if((TOOL.t==='station'||TOOL.t==='delete')&&TOOL.ghost){
+    const g=TOOL.ghost;
+    if(TOOL.t==='station')L.circleMarker(g.sp.ll,{radius:9,color:mc,weight:3,fillColor:'#fff',fillOpacity:.9,interactive:false}).addTo(ol);
+    else if(g.h.t==='stn'){const s=byId('stations',g.h.id);L.circleMarker([s.lat,s.lng],{radius:12,color:'#e03c3c',weight:3,fillColor:'#e03c3c',fillOpacity:.25,interactive:false}).addTo(ol)}
+    else{const e=NET.edges.get(g.h.id);if(e)L.polyline(e.ll,{color:'#e03c3c',weight:7,opacity:.8,interactive:false}).addTo(ol)}
+  }
+  if(TOOL.t==='edit'){
+    for(const s of S.stations){
+      const h=L.marker([s.lat,s.lng],{draggable:true,icon:L.divIcon({className:'',html:'<div class="hd"></div>',iconSize:[0,0]})}).addTo(ol);
+      h.on('dragstart',()=>{snap();TOOL.drag=true});
+      h.on('dragend',ev=>{TOOL.drag=false;const sp=snapPoint(map.latLngToLayerPoint(ev.target.getLatLng()),{noStn:true});if(sp.t==='seg')insertVertex(sp.pid,sp.seg,sp.ll);s.lat=sp.ll[0];s.lng=sp.ll[1];commit()});
+      h.on('click',ev=>{L.DomEvent.stop(ev);select({t:'stn',id:s.id})});
+    }
+    const p=TOOL.pid&&byId('paths',TOOL.pid);
+    if(p){
+      const every=Math.ceil(p.pts.length/60);
+      p.pts.forEach((pt,i)=>{
+        const end=i===0||i===p.pts.length-1;if(!end&&i%every)return;
+        const m=L.marker(pt,{draggable:true,icon:L.divIcon({className:'',html:`<div class="vx${end?' end':''}"></div>`,iconSize:[0,0]})}).addTo(ol);
+        m.on('dragstart',()=>{snap();TOOL.drag=true});
+        m.on('dragend',ev=>{TOOL.drag=false;const sp=snapPoint(map.latLngToLayerPoint(ev.target.getLatLng()),{noPath:p.id});
+          const old=key(p.pts[i]);if(sp.t==='seg')insertVertex(sp.pid,sp.seg,sp.ll);
+          for(const s of S.stations)if(key([s.lat,s.lng])===old){s.lat=sp.ll[0];s.lng=sp.ll[1]}
+          for(const q of S.paths)if(q!==p)q.pts=q.pts.map(x=>key(x)===old?sp.ll:x);
+          p.pts[i]=sp.ll;commit()});
+        m.on('click',ev=>{L.DomEvent.stop(ev);vertexMenu(p,i)});
+      });
+    }
+  }
+  if(TOOL.t==='bus'){
+    for(const g of TOOL.geom)L.polyline(g,{color:mc,weight:4,opacity:.9,interactive:false}).addTo(ol);
+    TOOL.pts.forEach((p,i)=>{const end=i===TOOL.pts.length-1;L.circleMarker(p,{radius:end?7:5,color:mc,weight:3,fillColor:end?'#fff':mc,fillOpacity:1,interactive:false}).addTo(ol)});
+  }
+  if(TOOL.t==='ferry'){
+    for(let i=0;i<TOOL.stops.length-1;i++){const ll=ferryLeg(TOOL.legc,TOOL.stops[i],TOOL.stops[i+1]);if(ll)L.polyline(ll,{color:mc,weight:4,dashArray:'8 6',interactive:false}).addTo(ol)}
+    TOOL.stops.forEach((sid,i)=>{const s=byId('stations',sid);if(s)L.circleMarker([s.lat,s.lng],{radius:i===TOOL.stops.length-1?9:7,color:mc,weight:3,fillOpacity:0,interactive:false}).addTo(ol)});
+  }
+}
+map.on('mousemove',e=>{if(TOOL.t==='track'&&TOOL.last&&!TOOL.ghost){mouseLL=e.latlng;drawOverlay()}});
+
+/* 点の吸着：駅 → 線路の点 → 線路の途中 → そのまま */
+function snapPoint(lp,o={}){
+  const tol=lastPtr==='touch'?SNAP_PX+6:SNAP_PX;
+  if(!o.noStn)for(const s of S.stations){const p=map.latLngToLayerPoint([s.lat,s.lng]);if(p.distanceTo(lp)<=tol)return{ll:[s.lat,s.lng],t:'stn',sid:s.id}}
+  let bn=null,bd=tol;
+  if(NET)for(const n of NET.nodes.values()){const p=map.latLngToLayerPoint(n.ll);const d=p.distanceTo(lp);if(d<bd){if(o.noPath&&S.paths.find(q=>q.id===o.noPath)?.pts.some(x=>key(x)===n.k))continue;bd=d;bn=n}}
+  if(bn)return{ll:bn.ll.slice(),t:'node'};
+  let be=null;bd=tol;
+  if(NET)for(const e of NET.edges.values()){
+    if(o.noPath===e.pid)continue;
+    const px=e.ll.map(p=>map.latLngToLayerPoint(p));
+    for(let i=0;i<px.length-1;i++){const q=L.LineUtil.closestPointOnSegment(lp,px[i],px[i+1]),d=q.distanceTo(lp);if(d<bd){bd=d;be={e,q}}}
+  }
+  if(be){const l=tl(be.q);return{ll:r7([l.lat,l.lng]),t:'seg',pid:be.e.pid,seg:be.e.seg}}
+  const l=tl(lp);return{ll:r7([l.lat,l.lng]),t:'free'};
+}
+function insertVertex(pid,seg,ll){const p=byId('paths',pid);if(!p)return;if(p.pts.some(x=>key(x)===key(ll)))return;p.pts.splice(seg+1,0,ll)}
+
+/* ---- 経路ツール ---- */
+async function segBetween(a,b){
+  const tr=prefs.trace;
+  if(tr==='free')return[a,b];
+  try{
+    const r=await traceRoute(a,b,tr==='real'?'rail':'road');
+    if(r&&r.length>1)return[a,...r.slice(dist(r[0],a)<3?1:0,dist(r[r.length-1],b)<3?-1:undefined),b];
+    note(tr==='real'?'線路が見つからないため直線でつなぎました':'道路が見つからないため直線でつなぎました');
+  }catch(e){note(e.message+'。直線でつなぎました',true)}
+  return[a,b];
+}
+async function trackTap(lp,touch){
+  const sp=snapPoint(lp);
+  if(!TOOL.last){
+    TOOL.pid=null;TOOL.pre=false;
+    for(const p of S.paths){if(p.kind!==prefs.tkind||p.pts.length<2)continue;
+      if(key(p.pts[p.pts.length-1])===key(sp.ll)){TOOL.pid=p.id;TOOL.pre=false;break}
+      if(key(p.pts[0])===key(sp.ll)){TOOL.pid=p.id;TOOL.pre=true;break}}
+    TOOL.last=sp.ll;TOOL.startSp=sp;
+    renderNotes();drawOverlay();if(touch)showTouch(sp.ll,['back','stop']);return;
+  }
+  if(!TOOL.ghost&&map.latLngToLayerPoint(TOOL.last).distanceTo(lp)<12){endRun();hideTouch();return}
+  if(touch&&!(TOOL.ghost&&map.latLngToLayerPoint(TOOL.ghost.to).distanceTo(lp)<=24)){
+    const g=TOOL.ghost={to:sp.ll,sp,seg:null};drawOverlay();showTouch(sp.ll);
+    const seg=await segBetween(TOOL.last,sp.ll);if(TOOL.ghost===g){g.seg=seg;drawOverlay()}
+    return;
+  }
+  placeSeg(TOOL.ghost&&touch?TOOL.ghost.sp:sp);
+}
+async function placeSeg(sp){
+  if(TOOL.busy)return;
+  let seg=TOOL.ghost&&key(TOOL.ghost.to)===key(sp.ll)?TOOL.ghost.seg:null;
+  if(!seg){TOOL.busy=true;if(prefs.trace!=='free')note('経路を検索中…');seg=await segBetween(TOOL.last,sp.ll);TOOL.busy=false;if(TOOL.t!=='track'||!TOOL.last)return}
+  snap();
+  const st=TOOL.startSp;if(st&&st.t==='seg')insertVertex(st.pid,st.seg,st.ll);TOOL.startSp=null;
+  if(sp.t==='seg')insertVertex(sp.pid,sp.seg,sp.ll);
+  let p=TOOL.pid&&byId('paths',TOOL.pid);
+  if(!p){p={id:uid(),name:'',pts:[TOOL.last],curve:prefs.curve,kind:prefs.tkind};S.paths.push(p);TOOL.pid=p.id;TOOL.pre=false}
+  const add=seg.slice(1).map(r7);
+  if(TOOL.pre)p.pts.unshift(...add.reverse());else p.pts.push(...add);
+  TOOL.last=sp.ll;TOOL.ghost=null;hideTouch();
+  if(!prefs.keep)endRun(true);
+  else if(lastPtr==='touch')showTouch(sp.ll,['back','stop']);
+  commit();
+}
+function endRun(quiet){TOOL.last=null;TOOL.ghost=null;TOOL.pid=null;TOOL.startSp=null;mouseLL=null;if(!quiet){renderNotes();drawOverlay()}}
+
+/* ---- 駅ツール ---- */
+function stationTap(lp,touch){
+  let sp=snapPoint(lp,{noStn:true});
+  const s0=pick(lp,['stn']);if(s0){const s=byId('stations',s0.id);sp={ll:[s.lat,s.lng],t:'stn'}}
+  if(touch&&!(TOOL.ghost&&map.latLngToLayerPoint(TOOL.ghost.sp.ll).distanceTo(lp)<=24)){TOOL.ghost={sp};drawOverlay();showTouch(sp.ll,['ok','stop']);return}
+  placeStation(TOOL.ghost&&touch?TOOL.ghost.sp:sp);
+}
+function placeStation(sp){
+  snap();
+  if(sp.t==='seg')insertVertex(sp.pid,sp.seg,sp.ll);
+  const kind=prefs.skind,base=SKINDS[kind],n=S.stations.filter(s=>s.kind===kind).length+1;
+  const s={id:uid(),name:base+n,lat:sp.ll[0],lng:sp.ll[1],kind,ic:'w',join:true};
+  S.stations.push(s);TOOL.ghost=null;hideTouch();SEL={t:'stn',id:s.id};commit();
+  if(prefs.real)realStations(L.latLng(s.lat,s.lng)).then(c=>{
+    const want={st:'駅',tram:'電停',bus:'バス停',port:'港'}[kind];
+    const f=c.find(x=>x.d<=250&&(x.kind===want||(kind==='st'&&x.kind==='電停')||(kind==='tram'&&x.kind==='駅')))||c.find(x=>x.d<=120);
+    const cur=byId('stations',s.id);
+    if(f&&cur&&cur.name===base+n){cur.name=f.name;save();render()}
+  }).catch(()=>{});
+}
+
+/* ---- 削除ツール ---- */
+function deleteTap(lp,touch){
+  const h=pick(lp,['stn'],['edge']);
+  if(!h){TOOL.ghost=null;drawOverlay();hideTouch();return}
+  if(touch&&!(TOOL.ghost&&TOOL.ghost.h.t===h.t&&TOOL.ghost.h.id===h.id)){TOOL.ghost={h};drawOverlay();
+    const ll=h.t==='stn'?(s=>[s.lat,s.lng])(byId('stations',h.id)):tl(lp);showTouch(ll,['ok','stop']);return}
+  doDelete(h);
+}
+function removeStation(id){S.stations=S.stations.filter(s=>s.id!==id);for(const ln of S.lines){ln.stops=ln.stops.filter(x=>x.s!==id);if(ln.st)delete ln.st[id]}}
+function splitOut(eid){
+  const e=NET.edges.get(eid);if(!e)return;const p=byId('paths',e.pid);if(!p)return;
+  const left=p.pts.slice(0,e.seg+1),right=p.pts.slice(e.seg+1);
+  if(left.length>=2){p.pts=left;if(right.length>=2)S.paths.push({id:uid(),name:p.name,pts:right,curve:p.curve,kind:p.kind})}
+  else if(right.length>=2)p.pts=right;
+  else S.paths=S.paths.filter(x=>x!==p);
+}
+function doDelete(h){
+  snap();
+  if(h.t==='stn'){const s=byId('stations',h.id);removeStation(h.id);note(`${s?.name||'駅'}を削除しました`)}
+  else{splitOut(h.id);note('経路の区間を削除しました')}
+  TOOL.ghost=null;hideTouch();if(SEL&&SEL.t==='stn'&&SEL.id===h.id)SEL=null;commit();
+}
+
+/* ---- 編集ツール（経路の点を動かす） ---- */
+function editTap(lp){
+  const h=pick(lp,['edge']);
+  if(!h){TOOL.pid=null;render();return}
+  const e=NET.edges.get(h.id);
+  if(TOOL.pid!==e.pid){TOOL.pid=e.pid;SEL={t:'path',id:e.pid};render();return}
+  const sp=snapPoint(lp,{noStn:true});if(sp.t!=='seg')return;
+  snap();insertVertex(sp.pid,sp.seg,sp.ll);commit();
+}
+async function vertexMenu(p,i){
+  const n=p.pts.length,btns=[['この点を削除','del','bad']];
+  if(i>0&&i<n-1)btns.push(['ここで分割','split']);
+  btns.push(['閉じる','x']);
+  const a=await ask({title:`経路の点 ${i+1} / ${n}`,buttons:btns});
+  if(a?.btn==='del'){snap();p.pts.splice(i,1);if(p.pts.length<2)S.paths=S.paths.filter(x=>x!==p);commit()}
+  if(a?.btn==='split'){snap();S.paths.push({id:uid(),name:p.name,pts:p.pts.slice(i),curve:p.curve,kind:p.kind});p.pts=p.pts.slice(0,i+1);commit();note('経路を2つに分けました')}
+}
+
+/* ---- 停車駅の編集（路線をタップでつくる） ---- */
+function stopTiers(ln){
+  const R0=ROUTE.get(ln.id),out=new Map(),want=ln.type==='ferry'?k=>k==='port':k=>k!=='port'&&k!=='bus';
+  const stops=new Set(ln.stops.map(x=>x.s));
+  if(ln.type==='ferry'){for(const s of S.stations)if(want(s.kind)||stops.has(s.id))out.set(s.id,stops.has(s.id)?'stop':'on');return out}
+  const onR=new Set();for(const lg of R0.legs)if(lg)for(const st of lg.steps){onR.add(st.e.a);onR.add(st.e.b)}
+  const first=R0.ks.find(Boolean),reach=first?spFrom(first).dist:null;
   for(const s of S.stations){
-    const q=proj([s.lat,s.lng]),thr=STN_M/Math.cos(s.lat*Math.PI/180);
-    for(const id in G){const c=closest(G[id].m,q);if(c&&c.d<=thr)G[id].near.push({sid:s.id,...c})}
-  }
-  return G;
-}
-/* 路線が通る駅を進行順に並べる */
-function routeSeq(r,G=GEO){
-  const out=[],seen=new Set();
-  for(const l of r.legs){
-    const g=G[l.p];if(!g)continue;
-    const arr=g.near.map(n=>({...n,pid:l.p,leg:l,a:l.r?g.tot-n.along:n.along})).sort((x,y)=>x.a-y.a);
-    for(const n of arr)if(!seen.has(n.sid)){seen.add(n.sid);out.push(n)}
+    if(!want(s.kind)&&!stops.has(s.id))continue;
+    const k=NET.sn.get(s.id);
+    out.set(s.id,stops.has(s.id)?'stop':k&&onR.has(k)?'on':k&&(!reach||reach.has(k))?'reach':'no');
   }
   return out;
 }
-const stopOf=(r,sid)=>{const c=r.st[sid]||{};return{s:c.s!==0,tri:c.tri||'',ic:c.ic||''}};
-function visible(r){
-  if(S.hidden[r.id])return false;
-  let g=r.g,k=0;
-  while(g&&k++<50){if(S.hidden[g])return false;g=byId('groups',g)?.parent}
-  return true;
+function toggleStop(sid){
+  const ln=byId('lines',TOOL.line);if(!ln)return;
+  if(ln.stops.some(x=>x.s===sid)){snap();ln.stops=ln.stops.filter(x=>x.s!==sid);if(ln.stops.length<3)ln.loop=false;commit();return}
+  if(ln.type==='ferry'){addFerryStop(ln,sid);return}
+  const k=NET.sn.get(sid);if(!k){note('この駅は経路（線路）の上にありません',true);return}
+  const R0=ROUTE.get(ln.id),n=ln.stops.length;let pos=n;
+  if(n>=1){
+    const D=spFrom(k).dist,c=[];
+    if(!ln.loop){c.push({i:0,v:D.get(R0.ks[0])??Infinity});c.push({i:n,v:D.get(R0.ks[n-1])??Infinity})}
+    R0.legs.forEach((lg,i)=>{if(!lg)return;const a=D.get(R0.ks[i]),b=D.get(R0.ks[(i+1)%n]);if(a!=null&&b!=null)c.push({i:i+1,v:a+b-lg.len})});
+    c.sort((x,y)=>x.v-y.v||y.i-x.i);
+    if(!c.length||!isFinite(c[0].v)){note('この駅まで経路がつながっていません',true);return}
+    pos=c[0].i;
+  }
+  snap();ln.stops.splice(pos,0,{s:sid,w:''});commit();
+}
+function cycleWay(sid){
+  const ln=byId('lines',TOOL.line||SEL?.id),x=ln?.stops.find(o=>o.s===sid);if(!x)return;
+  snap();x.w=x.w===''?'f':x.w==='f'?'b':'';commit();
+  note(x.w?`${byId('stations',sid)?.name}：${x.w==='f'?'行き':'帰り'}だけ停車`:'両方向に停車');
 }
 
-/* ================= 描画 ================= */
-const dashOf=st=>st==='dash'?'12 8':st==='dot'?'1 9':null;
-function draw(){
-  lay.clearLayers();
-  const G=GEO=buildGeo();
-  const vis=S.routes.filter(visible);
-  const onPath={};
-  for(const r of vis)for(const l of r.legs)if(G[l.p]){const a=onPath[l.p]||(onPath[l.p]=[]);if(!a.includes(r))a.push(r)}
-  const offOf=(r,pid)=>{const a=onPath[pid];return(a.indexOf(r)-(a.length-1)/2)*GAP};
-
-  /* 経路の骨格（路線の通らない経路・経路編集中） */
-  for(const pid in G){
-    const g=G[pid],used=!!onPath[pid];
-    if(VIEW&&!used)continue;
-    if(!used||mode==='path'||mode==='legs'){
-      const act=mode==='path'&&S.apath===pid;
-      const pl=L.polyline(g.ll,{color:act?'#ff7a00':'#7a8794',weight:act?4:3,opacity:.9,dashArray:used&&!act?'2 6':null}).addTo(lay);
-      pl.on('click',e=>pathClick(e,pid));
-    }
+/* ---- バス路線ツール ---- */
+async function busLeg(a,b){
+  if(prefs.btrace==='free')return[a,b];
+  try{const r=await traceRoute(a,b,'road');if(r&&r.length>1)return[a,...r.slice(1,-1),b];note('道路が見つからないため直線でつなぎました')}
+  catch(e){note(e.message,true)}
+  return[a,b];
+}
+async function busTap(lp){
+  if(TOOL.busy)return;
+  const i=TOOL.pts.findIndex(p=>map.latLngToLayerPoint(p).distanceTo(lp)<14);
+  if(i>=0){
+    if(i===TOOL.pts.length-1&&TOOL.pts.length>=2){finishBus();return}
+    TOOL.busy=true;TOOL.pts.splice(i,1);
+    if(i===0)TOOL.geom.shift();else if(i===TOOL.pts.length)TOOL.geom.pop();
+    else{const leg=await busLeg(TOOL.pts[i-1],TOOL.pts[i]);TOOL.geom.splice(i-1,2,leg)}
+    TOOL.busy=false;renderNotes();drawOverlay();return;
   }
-
-  /* 路線（区間ごとに線種を切り替え、並走は横にずらす） */
-  const runs=[];
-  for(const pid in onPath){
-    const g=G[pid],N=g.m.length;
-    for(const r of onPath[pid]){
-      const op=offsetPts(g.px,g.nrm,offOf(r,pid));
-      const sty=seg=>r.sty[pid+':'+seg]||r.style;
-      let a=0;
-      for(let i=1;i<N;i++){
-        const sp=sty(g.m[i-1].seg),sc=i<N-1?sty(g.m[i].seg):sp;
-        if(sc!==sp){runs.push({r,pid,a,b:i,st:sp,op});a=i}
-      }
-      runs.push({r,pid,a,b:N-1,st:sty(g.m[a].seg),op});
-    }
-  }
-  for(const u of runs)if(u.st==='solid'&&u.r.op>=.99)
-    L.polyline(u.op.slice(u.a,u.b+1).map(tl),{color:'#fff',weight:LW+3,opacity:.85,interactive:false}).addTo(lay);
-  for(const u of runs){
-    const r=u.r,w=r.id===S.active?LW+1:LW,ll=u.op.slice(u.a,u.b+1).map(tl);
-    const pl=L.polyline(ll,{color:r.color,weight:w,opacity:r.op,dashArray:dashOf(u.st),lineCap:u.st==='dash'?'butt':'round',lineJoin:'round'}).addTo(lay);
-    if(r.type==='rail'&&u.st==='solid')L.polyline(ll,{color:'#fff',weight:w-3,opacity:r.op,dashArray:'10 10',lineCap:'butt',interactive:false}).addTo(lay);
-    pl.on('click',e=>lineClick(e,u));
-  }
-
-  /* 駅：路線ごとのアイコン位置を計算 */
-  const ent={};
-  for(const r of vis){
-    for(const n of routeSeq(r,G)){
-      const c=stopOf(r,n.sid);if(!c.s)continue;
-      const g=G[n.pid],a=g.px[n.j],b=g.px[n.j+1]||a,off=offOf(r,n.pid),nm=g.nrm[n.j]||{x:0,y:-1};
-      const p=L.point(a.x+(b.x-a.x)*n.t+nm.x*off,a.y+(b.y-a.y)*n.t+nm.y*off);
-      let dx=b.x-a.x,dy=b.y-a.y;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;
-      if(n.leg.r){dx=-dx;dy=-dy}
-      const E=ent[n.sid]||(ent[n.sid]=[]);
-      if(!E.some(e=>e.r===r))E.push({p,r,ic:c.ic,tri:c.tri,dx,dy});
-    }
-  }
-  const showLbl=map.getZoom()>=12;
-  for(const s of S.stations){
-    const E=ent[s.id]||[];
-    const icons=E.length?E:[{p:map.latLngToLayerPoint([s.lat,s.lng]),ic:'',tri:''}];
-    if(E.length>1&&s.join){
-      const xs=E.map(e=>e.p.x),ys=E.map(e=>e.p.y);
-      const ax=Math.max(...xs)-Math.min(...xs)>=Math.max(...ys)-Math.min(...ys)?'x':'y';
-      const pts=E.map(e=>e.p).sort((p,q)=>p[ax]-q[ax]).map(tl);
-      L.polyline(pts,{color:'#222',weight:16,lineCap:'round',interactive:false}).addTo(lay);
-      L.polyline(pts,{color:'#fff',weight:11,lineCap:'round',interactive:false}).addTo(lay);
-    }
-    for(const e of icons){
-      const ic=e.ic||s.ic,blk=ic==='b';
-      const c=L.circleMarker(tl(e.p),{radius:5.5,weight:blk?1.5:2.5,color:blk?'#fff':'#222',fillColor:blk?'#222':'#fff',fillOpacity:1}).addTo(lay);
-      c.on('click',ev=>{L.DomEvent.stop(ev);stationClick(s)});
-      if(e.tri){
-        const sg=e.tri==='L'?-1:1,nx=-e.dy*sg,ny=e.dx*sg,P=e.p;
-        const tri=[L.point(P.x+nx*8,P.y+ny*8),L.point(P.x-nx*3+e.dx*5,P.y-ny*3+e.dy*5),L.point(P.x-nx*3-e.dx*5,P.y-ny*3-e.dy*5)];
-        L.polygon(tri.map(tl),{color:blk?'#fff':'#222',weight:1,fillColor:blk?'#fff':'#222',fillOpacity:1,interactive:false}).addTo(lay);
-      }
-    }
-    if(showLbl){
-      const lp=icons.reduce((m,e)=>e.p.x>m.x?e.p:m,icons[0].p);
-      L.marker(tl(lp),{icon:L.divIcon({className:'lbl',html:`<span>${esc(s.name)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(lay);
-    }
-    if(mode==='stn'){
-      const h=L.marker([s.lat,s.lng],{draggable:true,icon:L.divIcon({className:'',html:'<div class="hd"></div>',iconSize:[0,0]})}).addTo(lay);
-      h.on('dragstart',()=>{snap();dragging=true});
-      h.on('dragend',ev=>{dragging=false;const ll=snapToPath(ev.target.getLatLng());s.lat=ll.lat;s.lng=ll.lng;commit()});
-      h.on('click',ev=>{L.DomEvent.stop(ev);editStation(s)});
-    }
-  }
-
-  /* 経路の頂点（経路モード） */
-  const p=mode==='path'&&curPath();
-  if(p)p.pts.forEach((pt,i)=>{
-    const end=i===0||i===p.pts.length-1;
-    const m=L.marker(pt,{draggable:true,icon:L.divIcon({className:'',html:`<div class="vx${end?' end':''}"></div>`,iconSize:[0,0]})}).addTo(lay);
-    m.on('dragstart',()=>{snap();dragging=true});
-    m.on('dragend',ev=>{dragging=false;const ll=snapLL(ev.target.getLatLng(),p.id);p.pts[i]=[ll.lat,ll.lng];commit()});
-    m.on('click',ev=>{L.DomEvent.stop(ev);vertexMenu(p,i)});
-  });
+  const l=tl(lp),p=r7([l.lat,l.lng]);
+  if(TOOL.pts.length){TOOL.busy=true;if(prefs.btrace!=='free')note('道路を検索中…');const leg=await busLeg(TOOL.pts[TOOL.pts.length-1],p);TOOL.busy=false;if(TOOL.t!=='bus')return;TOOL.geom.push(leg.map(r7))}
+  TOOL.pts.push(p);renderNotes();drawOverlay();
+}
+function busBack(){if(!TOOL.pts.length)return;TOOL.pts.pop();TOOL.geom.pop();renderNotes();drawOverlay()}
+function finishBus(){
+  if(TOOL.pts.length<2){note('2点以上必要です',true);return}
+  snap();let ln=TOOL.edit&&byId('lines',TOOL.edit);
+  if(ln){ln.pts=TOOL.pts;ln.geom=TOOL.geom}
+  else{ln={id:uid(),name:nextName('バス'),type:'bus',color:nextColour(),sym:'',shape:'s',op:1,w:3,style:'solid',sty:{},stops:[],loop:false,g:null,pts:TOOL.pts,geom:TOOL.geom,st:{}};S.lines.push(ln)}
+  TOOL={t:null};SEL={t:'line',id:ln.id};tab='lines';commit();
 }
 
-/* ================= 地図上の操作 ================= */
-function snapLL(ll,pid){
-  const p0=map.latLngToContainerPoint(ll);let best=null,bd=SNAP_PX;
-  const test=(lat,lng)=>{const d=map.latLngToContainerPoint([lat,lng]).distanceTo(p0);if(d<bd){bd=d;best=L.latLng(lat,lng)}};
-  for(const s of S.stations)test(s.lat,s.lng);
-  for(const p of S.paths)if(p.id!==pid)for(const q of p.pts)test(q[0],q[1]);
-  return best||ll;
+/* ---- フェリー路線ツール ---- */
+function ferryLeg(legc,a,b){
+  const A=byId('stations',a),B=byId('stations',b);if(!A||!B)return null;
+  return legc[a+'>'+b]||(legc[b+'>'+a]?legc[b+'>'+a].slice().reverse():[[A.lat,A.lng],[B.lat,B.lng]]);
 }
-function snapToPath(ll){
-  const lp=map.latLngToLayerPoint(ll);let best=null,bd=SNAP_PX;
-  for(const id in GEO){const px=GEO[id].px;
-    for(let i=0;i<px.length-1;i++){const q=L.LineUtil.closestPointOnSegment(lp,px[i],px[i+1]),d=q.distanceTo(lp);if(d<bd){bd=d;best=q}}}
-  return best?tl(best):ll;
+async function traceFerry(legc,a,b){
+  if(prefs.ftrace==='free'||legc[a+'>'+b]||legc[b+'>'+a])return;
+  const A=byId('stations',a),B=byId('stations',b);if(!A||!B)return;
+  try{const r=await traceRoute([A.lat,A.lng],[B.lat,B.lng],'ferry');if(r&&r.length>1)legc[a+'>'+b]=[[A.lat,A.lng],...r.slice(1,-1),[B.lat,B.lng]].map(r7);else note('航路が見つからないため直線でつなぎました')}
+  catch(e){note(e.message,true)}
 }
-function shiftSty(pid,after,delta){
-  for(const r of S.routes){
-    const n={};
-    for(const[k,v]of Object.entries(r.sty)){const i=k.lastIndexOf(':'),p=k.slice(0,i),s=+k.slice(i+1);n[p===pid&&s>after?p+':'+(s+delta):k]=v}
-    r.sty=n;
+async function ferryTap(lp){
+  if(TOOL.busy)return;
+  const h=pick(lp,['stn']),s=h&&byId('stations',h.id);
+  let sid;
+  if(s&&s.kind==='port'){
+    const i=TOOL.stops.indexOf(s.id);
+    if(i===TOOL.stops.length-1&&TOOL.stops.length>=2){finishFerry();return}
+    if(i>=0){TOOL.stops.splice(i,1);renderNotes();drawOverlay();return}
+    sid=s.id;
+  }else{
+    const l=tl(lp);snap();
+    const p={id:uid(),name:'港'+(S.stations.filter(x=>x.kind==='port').length+1),lat:+l.lat.toFixed(7),lng:+l.lng.toFixed(7),kind:'port',ic:'w',join:true};
+    S.stations.push(p);sid=p.id;commit();
+    realStations(l).then(c=>{const f=c.find(x=>x.kind==='港'&&x.d<=400);const cur=byId('stations',p.id);if(f&&cur&&/^港\d+$/.test(cur.name)){cur.name=f.name;save();render()}}).catch(()=>{});
   }
+  TOOL.stops.push(sid);
+  if(TOOL.stops.length>1){TOOL.busy=true;await traceFerry(TOOL.legc,TOOL.stops[TOOL.stops.length-2],sid);TOOL.busy=false}
+  renderNotes();drawOverlay();
 }
-map.on('click',async e=>{
-  if(VIEW)return;
-  if(mode==='path'){addVertex(e.latlng);return}
-  if(mode==='stn')addStation(e.latlng);
+function finishFerry(){
+  if(TOOL.stops.length<2){note('港が2つ以上必要です',true);return}
+  snap();let ln=TOOL.edit&&byId('lines',TOOL.edit);
+  if(ln){ln.stops=TOOL.stops.map(s=>({s,w:ln.stops.find(x=>x.s===s)?.w||''}));ln.legc=TOOL.legc}
+  else{ln={id:uid(),name:nextName('航路'),type:'ferry',color:nextColour(),sym:'',shape:'c',op:1,w:3,style:'dash',sty:{},stops:TOOL.stops.map(s=>({s,w:''})),loop:false,g:null,legc:TOOL.legc};S.lines.push(ln)}
+  TOOL={t:null};SEL={t:'line',id:ln.id};tab='lines';commit();
+}
+async function addFerryStop(ln,sid){snap();ln.stops.push({s:sid,w:''});commit();const n=ln.stops.length;if(n>1){await traceFerry(ln.legc,ln.stops[n-2].s,sid);save();computeModel();render()}}
+
+/* ---- 地図のタップ ---- */
+map.on('click',e=>{
+  const lp=e.layerPoint,touch=lastPtr==='touch';
+  if(VIEW||!TOOL.t){
+    const h=pick(lp,['stn'],['line'],VIEW?[]:['edge']);
+    if(!h){if(SEL){SEL=null;render()}return}
+    if(h.t==='stn')select({t:'stn',id:h.id});
+    else if(h.t==='line')select({t:'line',id:h.id});
+    else select({t:'path',id:NET.edges.get(h.id).pid});
+    return;
+  }
+  if(TOOL.t==='track')trackTap(lp,touch);
+  else if(TOOL.t==='station')stationTap(lp,touch);
+  else if(TOOL.t==='delete')deleteTap(lp,touch);
+  else if(TOOL.t==='edit')editTap(lp);
+  else if(TOOL.t==='bus')busTap(lp);
+  else if(TOOL.t==='ferry')ferryTap(lp);
+  else if(TOOL.t==='stops'){const h=pick(lp,['mk']);if(h)toggleStop(h.id);else note(touch?'丸をタップしてください':'丸をクリックしてください')}
 });
-async function addStation(latlng){
-  {
-    const ll=snapToPath(latlng);
-    const a=await ask({title:'駅・停留所を追加',fields:[['name','名称',`駅${S.stations.length+1}`],['ic','アイコン','w','','select',[['w','○ 白丸'],['b','● 黒丸']]]],buttons:[['追加','ok','on'],['キャンセル','x']]});
-    if(a?.btn==='ok'){snap();S.stations.push({id:uid(),name:a.name||'無名',lat:ll.lat,lng:ll.lng,ic:a.ic,join:true});commit()}
-  }
-}
-function addVertex(latlng){
-  snap();
-  let p=curPath();
-  if(!p){
-    p={id:uid(),name:`経路${S.paths.length+1}`,pts:[],curve:true};S.paths.push(p);S.apath=p.id;
-    const r=cur();if(r&&!r.legs.length)r.legs.push({p:p.id,r:false});
-  }
-  const ll=snapLL(latlng,p.id);
-  if(prepend){p.pts.unshift([ll.lat,ll.lng]);if(p.pts.length>2)shiftSty(p.id,-1,1)}
-  else p.pts.push([ll.lat,ll.lng]);
-  commit();
-}
-function pathClick(e,pid){
-  L.DomEvent.stop(e);
+map.on('contextmenu',e=>{
   if(VIEW)return;
-  if(mode==='legs'){toggleLeg(pid);return}
-  if(mode==='stn'){addStation(e.latlng);return}
-  if(mode!=='path')return;
-  if(!curPath()){S.apath=pid;render();toast('この経路を編集します');return}
-  if(pid!==S.apath){addVertex(e.latlng);return}
-  const g=GEO[pid],p=curPath();if(!g)return;
-  const c=closest(g.m,proj([e.latlng.lat,e.latlng.lng])),seg=g.m[c.j].seg;
-  snap();
-  const ll=snapLL(e.latlng,pid);
-  p.pts.splice(seg+1,0,[ll.lat,ll.lng]);
-  for(const r of S.routes){const k=pid+':'+seg,v=r.sty[k];shiftSty(pid,seg,1);if(v)r.sty[pid+':'+(seg+1)]=v}
-  commit();
+  const lp=e.layerPoint;
+  if(TOOL.t==='stops'){const h=pick(lp,['mk']);if(h)cycleWay(h.id)}
+  if(TOOL.t==='bus'){const i=TOOL.pts.findIndex(p=>map.latLngToLayerPoint(p).distanceTo(lp)<16);if(i>=0)busTap(lp)}
+  if(TOOL.t==='track'&&TOOL.last)endRun();
+});
+
+/* ================= 外部データ（OpenStreetMap） ================= */
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(q){
+  for(const u of OVP){try{const res=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(res.ok)return await res.json()}catch(e){}}
+  throw new Error('地図データを取得できませんでした（通信を確認してください）');
 }
-function lineClick(e,u){
-  L.DomEvent.stop(e);
-  if(mode==='path'||mode==='legs'||mode==='stn')return pathClick(e,u.pid);
-  if(mode==='brush'&&u.r.id===S.active){
-    let best=1e9,k=u.a;
-    for(let i=u.a;i<u.b;i++){const d=L.LineUtil.pointToSegmentDistance(e.layerPoint,u.op[i],u.op[i+1]);if(d<best){best=d;k=i}}
-    const key=u.pid+':'+GEO[u.pid].m[k].seg;
-    snap();
-    if(brush===u.r.style)delete u.r.sty[key];else u.r.sty[key]=brush;
-    commit();return;
-  }
-  openRoute(u.r.id);
+const graphCache=[];
+async function osmGraph(bb,kind){
+  const hit=graphCache.find(c=>c.kind===kind&&c.bb[0]<=bb[0]&&c.bb[1]<=bb[1]&&c.bb[2]>=bb[2]&&c.bb[3]>=bb[3]);if(hit)return hit.g;
+  const B=bb.map(x=>x.toFixed(5)).join(',');
+  const sel=kind==='ferry'?`way["route"="ferry"](${B});`:`way["railway"~"^(rail|subway|light_rail|narrow_gauge|tram|monorail|funicular|preserved)$"](${B});way["aerialway"~"^(cable_car|gondola|mixed_lift|chair_lift)$"](${B});`;
+  const j=await overpass(`[out:json][timeout:25];(${sel});(._;>;);out skel qt;`);
+  const nodes=new Map(),adj=new Map(),link=(a,b,w)=>{if(!adj.has(a))adj.set(a,[]);adj.get(a).push([b,w])};
+  for(const e of j.elements)if(e.type==='node')nodes.set(e.id,[e.lat,e.lon]);
+  for(const e of j.elements)if(e.type==='way')for(let i=1;i<e.nodes.length;i++){const a=e.nodes[i-1],b=e.nodes[i],pa=nodes.get(a),pb=nodes.get(b);if(!pa||!pb)continue;const w=dist(pa,pb);link(a,b,w);link(b,a,w)}
+  const g={nodes,adj};graphCache.push({bb,kind,g});if(graphCache.length>6)graphCache.shift();return g;
 }
-function stationClick(s){
-  if(mode==='path'){addVertex(L.latLng(s.lat,s.lng));return}
-  if(mode==='legs'||mode==='brush')return;
-  if(VIEW)stationInfo(s);else editStation(s);
+function osmPath(g,a,b,maxSnap){
+  const near=p=>{let best=null,bd=Infinity;for(const id of g.adj.keys()){const d=dist(g.nodes.get(id),p);if(d<bd){bd=d;best=id}}return best==null?null:{id:best,m:bd}};
+  const s=near(a),t=near(b);if(!s||!t||s.m>maxSnap||t.m>maxSnap)return null;
+  const D=new Map([[s.id,0]]),prev=new Map(),H=new Heap();H.push(0,s.id);
+  while(H.size){const[d,u]=H.pop();if(u===t.id)break;if(d>D.get(u))continue;for(const[v,w]of g.adj.get(u)||[]){const nd=d+w;if(nd<(D.get(v)??Infinity)){D.set(v,nd);prev.set(v,u);H.push(nd,v)}}}
+  if(!D.has(t.id))return null;
+  const out=[];let u=t.id;while(u!==undefined){out.push(g.nodes.get(u));u=prev.get(u)}
+  return out.reverse();
 }
-function toggleLeg(pid){
-  const r=cur();if(!r)return;
-  snap();
-  const k=r.legs.findIndex(l=>l.p===pid);
-  if(k>=0)r.legs.splice(k,1);
-  else{
-    const ends=l=>{const p=byId('paths',l.p),a=p.pts[0],b=p.pts[p.pts.length-1];return l.r?[b,a]:[a,b]};
-    const d=(a,b)=>map.distance(a,b);
-    const np=ends({p:pid,r:false});
-    if(!r.legs.length)r.legs.push({p:pid,r:false});
-    else if(r.legs.length===1&&byId('paths',r.legs[0].p)){
-      const f=r.legs[0],fp=ends({p:f.p,r:false});let best=null;
-      for(const fr of[false,true])for(const nr of[false,true]){const dd=d(fr?fp[0]:fp[1],nr?np[1]:np[0]);if(!best||dd<best.dd)best={fr,nr,dd}}
-      if(f.r!==best.fr){f.r=best.fr}
-      r.legs.push({p:pid,r:best.nr});
-    }else{
-      const lastLeg=[...r.legs].reverse().find(l=>byId('paths',l.p));
-      const e=lastLeg?ends(lastLeg)[1]:np[0];
-      r.legs.push({p:pid,r:d(e,np[1])<d(e,np[0])});
-    }
+async function traceRoute(a,b,kind){
+  let pts;
+  if(kind==='road'){
+    const res=await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`).catch(()=>null);
+    if(!res||!res.ok)throw new Error('道路のデータを取得できませんでした');
+    const j=await res.json();if(j.code!=='Ok'||!j.routes?.length)return null;
+    pts=j.routes[0].geometry.coordinates.map(([x,y])=>[y,x]);
+  }else{
+    const span=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+    if(span>(kind==='ferry'?2:.35))throw new Error('2点が遠すぎます。もう少し近くをタップしてください');
+    const pad=Math.max(.01,span*.3);
+    const g=await osmGraph([Math.min(a[0],b[0])-pad,Math.min(a[1],b[1])-pad,Math.max(a[0],b[0])+pad,Math.max(a[1],b[1])+pad],kind==='ferry'?'ferry':'rail');
+    pts=osmPath(g,a,b,kind==='ferry'?3000:400);if(!pts)return null;
   }
-  commit();
+  const sim=L.LineUtil.simplify(pts.map(proj),1.5);
+  return sim.map(q=>{const l=CRS.unproject(q);return r7([l.lat,l.lng])});
 }
-async function vertexMenu(p,i){
-  const n=p.pts.length,btns=[['この点を削除','del','danger']];
-  if(i>0&&i<n-1)btns.push(['ここで経路を分割','split']);
-  btns.push(['閉じる','x']);
-  const a=await ask({title:`経路「${p.name}」の点 ${i+1} / ${n}`,text:'経路を分割すると、一部区間だけを別の路線と共有できます。',buttons:btns});
-  if(a?.btn==='del'){
-    snap();p.pts.splice(i,1);
-    for(const r of S.routes){delete r.sty[p.id+':'+(i===n-1?i-1:i)]}
-    shiftSty(p.id,i,-1);commit();
-  }
-  if(a?.btn==='split'){
-    snap();
-    const np={id:uid(),name:p.name+'-2',pts:p.pts.slice(i),curve:p.curve};
-    p.pts=p.pts.slice(0,i+1);
-    S.paths.push(np);
-    for(const r of S.routes){
-      r.legs=r.legs.flatMap(l=>l.p!==p.id?[l]:l.r?[{p:np.id,r:true},{p:p.id,r:true}]:[{p:p.id,r:false},{p:np.id,r:false}]);
-      const ns={};
-      for(const[k,v]of Object.entries(r.sty)){const j=k.lastIndexOf(':'),pp=k.slice(0,j),s=+k.slice(j+1);
-        if(pp===p.id&&s>=i)ns[np.id+':'+(s-i)]=v;else ns[k]=v}
-      r.sty=ns;
-    }
-    commit();toast('経路を2つに分けました');
-  }
+async function realStations(ll){
+  const A=`(around:300,${ll.lat.toFixed(6)},${ll.lng.toFixed(6)})`;
+  const j=await overpass(`[out:json][timeout:15];(node["railway"~"^(station|halt|tram_stop)$"]${A};node["public_transport"="station"]${A};node["highway"="bus_stop"]${A};node["amenity"="ferry_terminal"]${A};node["aerialway"="station"]${A};);out;`);
+  const K=t=>t.highway==='bus_stop'?'バス停':t.railway==='tram_stop'?'電停':t.amenity==='ferry_terminal'?'港':t.aerialway==='station'?'索道駅':'駅';
+  const out=[];
+  for(const e of j.elements||[]){const t=e.tags||{},name=t['name:ja']||t.name;if(!name)continue;out.push({name,kind:K(t),lat:e.lat,lng:e.lon,d:Math.round(map.distance(ll,[e.lat,e.lon]))})}
+  return out.sort((a,b)=>a.d-b.d);
 }
 
-/* ================= モードとツールバー ================= */
-function setMode(m){
-  if((m==='legs'||m==='brush')&&!cur()){toast('先に路線を選んでください');return}
-  mode=m;
-  document.querySelectorAll('#modes .btn').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
-  render();
+/* ================= ドック ================= */
+const bullet=(ln,big)=>{const sym=symOf(ln),c=ln.color;return`<span class="bul ${ln.shape}${big?' big':''}" style="--c:${esc(c)};color:${textOn(c)}">${ln.shape==='d'?`<i>${esc(sym)}</i>`:esc(sym)}</span>`};
+function symOf(ln){if(ln.sym)return ln.sym;const n=ln.name.trim();if(/^[A-Z0-9]{1,5}$/.test(n))return n;const m=n.match(/\d+[A-Za-z]?/);if(m)return m[0];return[...n][0]||'?'}
+const groupColour=g=>{if(g.color)return g.color;const cnt={};for(const ln of S.lines)if(inGroupTree(ln.g,g.id))cnt[ln.color]=(cnt[ln.color]||0)+1;return Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||'#888'};
+const pill=g=>{let c=groupColour(g);if(lum(c)>.45)c=mix(c,'#000000',.35);const t=g.name.replace(/\s*(main line|line|本線|線|ライン)$/i,'')||g.name;return`<span class="pill" style="--c:${esc(c)}">${esc(t)}</span>`};
+function nextName(base){const used=new Set(S.lines.map(l=>l.name));let i=1;while(used.has(base+i))i++;return base+i}
+function nextColour(){const used=S.lines.map(l=>l.color);let best=PALETTE[0],bd=-1;PALETTE.forEach((c,i)=>{const d=used.length?Math.min(...used.map(u=>cdist(c,u)))*(i<6?1.3:1):999-i;if(d>bd){bd=d;best=c}});return best}
+const lineKm=ln=>((ROUTE.get(ln.id)?.len||0)/1000).toFixed(1);
+const stopCount=ln=>ln.type==='bus'?(ROUTE.get(ln.id)?.stops||[]).filter(x=>(ln.st[x.sid]||{}).s!==0).length:ln.stops.length;
+function select(sel){SEL=sel;if(sel?.t==='line'&&tab!=='lines'&&tab!=='build')tab='lines';render()}
+
+const TABS=VIEW?[['lines','路線','lines'],['stations','駅','stations']]:[['build','建設','build'],['lines','路線','lines'],['stations','駅','stations'],['settings','設定','settings']];
+function renderDock(){
+  $('#tabs').innerHTML=TABS.map(([k,t,i])=>`<button data-tab="${k}" class="${tab===k?'on':''}" aria-label="${t}" title="${t}">${icon(i)}</button>`).join('');
+  const A=$('#tabarea');
+  if(tab==='build')A.innerHTML=buildTab();
+  if(tab==='lines')A.innerHTML=linesTab();
+  if(tab==='stations')A.innerHTML=stationsTab();
+  if(tab==='settings')A.innerHTML=settingsTab();
+  const I=$('#insp');const ih=inspector();I.innerHTML=ih;$('#dbody').classList.toggle('has-insp',!!ih);
 }
-$('#modes').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setMode(b.dataset.m)};
-function renderTool(){
-  const t=$('#tool'),r=cur(),p=curPath();let h='';
-  if(mode==='path')h=`<span>${p?`経路「${esc(p.name)}」：タップで点を追加`:'タップで新しい経路を描き始め（既存の経路をタップするとその経路を編集）'}</span><button data-tool="new">新しい経路</button><button data-tool="pre" class="${prepend?'on':''}">始点側に追加</button>${p?`<button data-tool="curve" class="${p.curve?'on':''}">曲線</button><button data-tool="pset">経路設定</button>`:''}<button data-tool="done">完了</button>`;
-  if(mode==='stn')h='<span>タップで駅を追加・枠をドラッグで移動</span><button data-tool="done">完了</button>';
-  if(mode==='legs')h=`<span>「${esc(r?.name)}」が通る経路を順にタップ（もう一度で外す）</span><button data-tool="done">完了</button>`;
-  if(mode==='brush')h=Object.entries(STYLES).map(([k,v])=>`<button data-tool="b-${k}" class="${brush===k?'on':''}">${v}</button>`).join('')+'<span>区間をタップして線種を変更</span><button data-tool="done">完了</button>';
-  t.innerHTML=h;t.hidden=!h;
+function buildTab(){
+  const t=TOOL.t,km=S.paths.reduce((s,p)=>s+polyLen(p.pts),0)/1000;
+  const tb=(k,ic,txt,key)=>`<button class="tool${t===k?' on':''}" data-tool="${k}" style="--mode:${k==='track'?modeColourFor('track'):MODE_COL[k==='delete'?'delete':k]}">${icon(ic)}<span>${txt}<span class="key">${key}</span></span></button>`;
+  return`<div class="h">道具</div><div class="grid2">${tb('track','track','経路','1')}${tb('station','station','駅','2')}${tb('delete','del','削除','3')}${tb('edit','edit','編集','4')}</div>
+  <div class="grid2" style="margin-top:6px">${tb('bus','bus','バス','U')}${tb('ferry','ferry','フェリー','O')}</div>
+  <div class="h">路線</div><button class="btn" data-act="newline" style="width:100%">＋ 新しい路線（鉄道・路面電車）<span class="key">N</span></button>
+  <div class="row muted" style="font-size:12px;margin-top:10px">経路 ${km.toFixed(1)} km・駅 ${S.stations.length}・路線 ${S.lines.length}</div>`;
 }
-$('#tool').onclick=e=>{
-  const b=e.target.closest('[data-tool]');if(!b)return;
-  const k=b.dataset.tool,p=curPath();
-  if(k==='done')setMode('view');
-  else if(k==='new'){S.apath=null;render();toast('地図をタップして描き始めてください')}
-  else if(k==='pre'){prepend=!prepend;renderTool()}
-  else if(k==='curve'&&p){snap();p.curve=!p.curve;commit()}
-  else if(k==='pset'&&p)editPath(p);
-  else if(k.startsWith('b-')){brush=k.slice(2);renderTool()}
-};
+const modeColourFor=k=>MODE_COL[prefs.tkind==='rail'?'track':prefs.tkind];
+function linesTab(){
+  const rows=[];
+  const walk=(parent,d)=>{
+    for(const g of S.groups.filter(x=>(x.parent&&byId('groups',x.parent)?x.parent:null)===parent)){
+      const open=!S.closed[g.id],n=S.lines.filter(l=>inGroupTree(l.g,g.id)).length,off=!!S.hidden[g.id];
+      rows.push(`<div class="lrow${SEL?.t==='group'&&SEL.id===g.id?' sel':''}${off?' off':''}" data-kind="group" data-id="${esc(g.id)}" style="--d:${d}">${hideMode?`<input type="checkbox" data-hide="${esc(g.id)}"${off?'':' checked'}>`:''}<span class="chev" data-fold="${esc(g.id)}">${open?'▾':'▸'}</span>${pill(g)}<span class="nm"></span><span class="meta">${n}路線</span></div>`);
+      if(open&&d<20)walk(g.id,d+1);
+    }
+    for(const ln of S.lines.filter(l=>(l.g&&byId('groups',l.g)?l.g:null)===parent)){
+      const off=!!S.hidden[ln.id];
+      rows.push(`<div class="lrow${SEL?.t==='line'&&SEL.id===ln.id?' sel':''}${off?' off':''}" data-kind="line" data-id="${esc(ln.id)}" style="--d:${d}">${hideMode?`<input type="checkbox" data-hide="${esc(ln.id)}"${off?'':' checked'}>`:''}<span class="chev"></span>${bullet(ln)}<span class="nm">${esc(ln.name)}</span><span class="meta">${TYPES[ln.type]}・${stopCount(ln)}${ln.type==='ferry'?'港':'駅'}</span></div>`);
+    }
+  };
+  walk(null,0);
+  return`<div class="row">${VIEW?'':'<button class="btn" data-act="newline">＋ 新しい路線</button>'}<span class="sp"></span><button class="ib${hideMode?' on':''}" data-act="hidemode" aria-label="表示する路線を選ぶ" title="表示する路線を選ぶ">${icon('eye')}</button></div>
+  <div id="ltree">${rows.join('')||`<p class="muted">${VIEW?'路線はありません':'路線はまだありません。「＋ 新しい路線」で作り、地図上の駅をタップして停車駅を選びます。バスとフェリーは建設タブから。'}</p>`}</div>
+  ${!VIEW&&S.lines.length>1?'<p class="muted" style="font-size:12px">行をドラッグして並べ替え・グループ化</p>':''}`;
+}
+function stationsTab(){
+  const list=[...S.stations].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  return`<div class="row muted">${list.length}駅</div>`+(list.map(s=>{
+    const ls2=[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)).filter(Boolean);
+    return`<div class="lrow${SEL?.t==='stn'&&SEL.id===s.id?' sel':''}" data-kind="stn" data-id="${esc(s.id)}"><span class="dot${s.ic==='b'?' b':''}"></span><span class="nm">${esc(s.name)}</span><span class="xf">${ls2.slice(0,4).map(l=>bullet(l)).join('')}</span></div>`}).join('')||'<p class="muted">駅はまだありません</p>');
+}
+function settingsTab(){
+  const seg=(k,o)=>`<span class="seg">${Object.entries(o).map(([v,t])=>`<button class="btn${prefs[k]===v?' on':''}" data-set="${k}" data-v="${v}">${t}</button>`).join('')}</span>`;
+  return`<div class="h">表示</div><div class="row">${seg('shade',{light:'ライト',dark:'ダーク',auto:'自動'})}</div><div class="row">${seg('theme',{pink:'さくら',blue:'あお',green:'まっちゃ'})}</div>
+  <div class="h">データ</div><div class="row"><button class="btn" data-act="saves">保存データ</button><button class="btn" data-act="exp">書き出し</button><button class="btn" data-act="imp">読み込み</button></div>
+  <div class="h">共有と公開</div><div class="row"><button class="btn" data-act="share">端末間で共有</button><button class="btn" data-act="pub">公開</button></div>
+  <div class="h">キー</div><p class="muted" style="font-size:12px;margin:0">1 経路・2 駅・3 削除・4 編集・U バス・O フェリー・N 新しい路線・Esc やめる・Ctrl+Z 元に戻す</p>
+  <div class="h">出典</div><p class="muted" style="font-size:12px;margin:0">地図：国土地理院。道路・線路・駅名：© OpenStreetMap contributors（OSRM、Overpass API）。画面と操作は trainsworld を参考にしています。</p>`;
+}
+
+/* ---- インスペクタ ---- */
+function inspector(){
+  if(!SEL)return'';
+  if(SEL.t==='line'){const ln=byId('lines',SEL.id);return ln?lineInsp(ln):''}
+  if(SEL.t==='group'){const g=byId('groups',SEL.id);return g?groupInsp(g):''}
+  if(SEL.t==='stn'){const s=byId('stations',SEL.id);return s?stationInsp(s):''}
+  if(SEL.t==='path'){const p=byId('paths',SEL.id);return p&&!VIEW?pathInsp(p):''}
+  return'';
+}
+const closeBtn=`<button class="ib" data-act="close" aria-label="閉じる">${icon('x')}</button>`;
+const locBtn=`<button class="ib" data-act="locate" aria-label="地図で表示" title="地図で表示">${icon('locate')}</button>`;
+function groupOpts(cur,exclude){
+  const out=[['','（なし）']];
+  const walk=(p,d)=>{for(const g of S.groups.filter(x=>(x.parent||null)===p)){if(exclude&&exclude.has(g.id))continue;out.push([g.id,'　'.repeat(d)+g.name]);walk(g.id,d+1)}};
+  walk(null,0);
+  return out.map(([v,t])=>`<option value="${esc(v)}"${v===(cur||'')?' selected':''}>${esc(t)}</option>`).join('');
+}
+function lineInsp(ln){
+  const R0=ROUTE.get(ln.id),ed=TOOL.t==='stops'&&TOOL.line===ln.id,trk=TRACKT.has(ln.type),g=ln.g&&byId('groups',ln.g);
+  let h=`<div class="ititle">${bullet(ln,true)}<b>${esc(ln.name)}</b><span class="sp"></span>${locBtn}${closeBtn}</div>`;
+  if(g)h+=`<div class="row muted" style="font-size:12px">グループ <span data-act="opengroup" style="cursor:pointer">${pill(g)}</span></div>`;
+  h+=`<div class="muted" style="font-size:12px">${TYPES[ln.type]}・${stopCount(ln)}${ln.type==='ferry'?'港':'駅'}・${lineKm(ln)} km${ln.loop?'・環状':''}${R0?.broken?' <span class="bad">経路がつながっていない区間があります</span>':''}</div>`;
+  if(!VIEW){
+    h+=`<div class="row">`+(ln.type==='bus'?`<button class="btn" data-act="busedit">経路を編集</button>`:`<button class="btn${ed?' on':''}" data-act="stops">${ed?'編集を終える':ln.type==='ferry'?'港を編集':'停車駅を編集'}<span class="key">S</span></button>`)+`<button class="btn" data-act="copy">複製</button><button class="btn bad" data-act="delline">削除</button></div>`;
+    const cat=trk?Object.fromEntries(Object.entries(TYPES).filter(([k])=>TRACKT.has(k))):{[ln.type]:TYPES[ln.type]};
+    h+=`<details class="ed"${edOpen?' open':''}><summary>路線の設定</summary>
+      <label class="f">名前<input type="text" data-f="name" value="${esc(ln.name)}"></label>
+      <div class="grid2"><label class="f">記号<input type="text" data-f="sym" value="${esc(ln.sym)}" placeholder="${esc(symOf({...ln,sym:''}))}" maxlength="6"></label>
+      <label class="f">形<select data-f="shape">${Object.entries(SHAPES).map(([k,v])=>`<option value="${k}"${ln.shape===k?' selected':''}>${v}</option>`).join('')}</select></label></div>
+      <div class="f">色<div class="sws">${PALETTE.map(c=>`<button data-color="${c}" class="${ln.color===c?'on':''}" style="--c:${c}" aria-label="${c}"></button>`).join('')}<input type="color" data-f="color" value="${esc(ln.color)}" style="width:30px;height:22px;padding:0;border:1px solid var(--rule)"></div></div>
+      <div class="grid2"><label class="f">種別<select data-f="type">${Object.entries(cat).map(([k,v])=>`<option value="${k}"${ln.type===k?' selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">基本の線種<select data-f="style">${Object.entries(STYLES).map(([k,v])=>`<option value="${k}"${ln.style===k?' selected':''}>${v}</option>`).join('')}</select></label></div>
+      <label class="f">線の太さ ${ln.w}px<input type="range" min="2" max="14" step="1" data-f="w" value="${ln.w}"></label>
+      <label class="f">不透明度 ${Math.round(ln.op*100)}%<input type="range" min="0.1" max="1" step="0.05" data-f="op" value="${ln.op}"></label>
+      <label class="f">グループ<select data-f="g">${groupOpts(ln.g)}<option value="__new">＋ 新しいグループ</option></select></label>
+      ${ln.type!=='bus'?`<label class="ck"><input type="checkbox" data-f="loop"${ln.loop?' checked':''}${ln.stops.length<3?' disabled':''}> 環状（最後の駅から最初の駅へ戻る）</label>`:''}
+    </details>`;
+  }
+  h+=`<div class="h">${ln.type==='ferry'?'港':'停車駅'}</div>`+stopsList(ln,ed);
+  return h;
+}
+function stopsList(ln,ed){
+  const R0=ROUTE.get(ln.id),c=ln.color;
+  let rows=[];
+  if(ln.type==='bus')rows=(R0.stops||[]).map((x,i)=>({sid:x.sid,i,pass:(ln.st[x.sid]||{}).s===0}));
+  else rows=ln.stops.map((x,i)=>({sid:x.s,i,w:x.w}));
+  if(!rows.length)return`<p class="muted" style="font-size:13px">${ln.type==='bus'?'経路から60m以内に駅・バス停がありません。駅ツールで置くと停留所になります。':VIEW?'停車駅はありません':'「停車駅を編集」を押し、地図上の駅をタップしてください。'}</p>`;
+  const first=byId('stations',rows[0].sid),lastS=byId('stations',rows[rows.length-1].sid);
+  const rev=first&&lastS&&first.lat<lastS.lat;
+  if(rev)rows.reverse();
+  let h='<div class="stops">';
+  rows.forEach((r,k)=>{
+    const s=byId('stations',r.sid);if(!s)return;
+    const xf=[...(STLINES.get(r.sid)||[]),...complexOf(s).flatMap(o=>[...(STLINES.get(o.id)||[])])].filter((id,j,a)=>id!==ln.id&&a.indexOf(id)===j).map(id=>byId('lines',id)).filter(Boolean);
+    const cls=['srow',k===0&&!ln.loop?'first':'',k===rows.length-1&&!ln.loop?'last':'',r.pass?'pass':''].join(' ');
+    h+=`<div class="${cls}" data-sid="${esc(r.sid)}" style="--c:${esc(c)}"><span class="rail"><i class="${r.w?'half':''}"></i></span><span class="nm" data-act="gostn">${esc(s.name)}${r.w?` <span class="muted" style="font-size:11px">${r.w==='f'?'行きのみ':'帰りのみ'}</span>`:''}</span><span class="xf">${xf.slice(0,3).map(l=>bullet(l)).join('')}${xf.length>3?'<span class="muted">+</span>':''}</span>`;
+    if(!VIEW&&ln.type==='bus')h+=`<button class="sb${r.pass?'':' on'}" data-act="pass">${r.pass?'通過':'停車'}</button>`;
+    if(ed)h+=`<button class="sb" data-act="way" title="片方向の停車">${r.w==='f'?'行き':r.w==='b'?'帰り':'両方向'}</button><button class="x" data-act="rmstop" aria-label="停車駅から外す">×</button>`;
+    h+='</div>';
+    const nx=rows[k+1];
+    if(nx&&ln.type!=='bus'){
+      const leg=Math.min(r.i,nx.i),lg=R0.legs?.[leg],st=ln.sty[leg]||ln.style;
+      h+=`<div class="stretch" data-leg="${leg}" style="--c:${esc(c)};--st:${{solid:'solid',dash:'dashed',dot:'dotted'}[st]}"><span class="rail${lg?'':' gap'}"></span>${VIEW?'':`<button data-act="sty">${STYLES[st]}</button>`}${lg?'':'<span class="bad" style="font-size:11px">経路なし</span>'}</div>`;
+    }else if(nx)h+=`<div class="stretch" style="--c:${esc(c)};--st:solid"><span class="rail"></span></div>`;
+  });
+  return h+'</div>';
+}
+function groupInsp(g){
+  const members=S.lines.filter(l=>l.g===g.id),subs=S.groups.filter(x=>x.parent===g.id);
+  let h=`<div class="ititle">${pill(g)}<span class="sp"></span>${locBtn}${closeBtn}</div>`;
+  if(g.parent&&byId('groups',g.parent))h+=`<div class="row muted" style="font-size:12px">親グループ ${pill(byId('groups',g.parent))}</div>`;
+  if(!VIEW){
+    const ex=new Set([g.id]);let ch=true;while(ch){ch=false;for(const x of S.groups)if(ex.has(x.parent)&&!ex.has(x.id)){ex.add(x.id);ch=true}}
+    h+=`<label class="f">名前<input type="text" data-g="name" value="${esc(g.name)}"></label>
+    <div class="f">色<div class="sws"><button data-gcolor="" class="${g.color?'':'on'}" style="--c:${esc(groupColour({...g,color:''}))}" title="路線の色"></button>${PALETTE.map(c=>`<button data-gcolor="${c}" class="${g.color===c?'on':''}" style="--c:${c}"></button>`).join('')}</div></div>
+    <label class="f">親グループ<select data-g="parent">${groupOpts(g.parent,ex)}</select></label>
+    <div class="row"><button class="btn" data-act="ungroup">グループを解除</button></div>`;
+  }
+  h+=`<div class="h">路線</div>`+(subs.map(x=>`<div class="lrow" data-kind="group" data-id="${esc(x.id)}">${pill(x)}</div>`).join('')+members.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span><span class="meta">${stopCount(l)}駅</span></div>`).join('')||'<p class="muted">路線がありません</p>');
+  return h;
+}
+function stationInsp(s){
+  const ls2=[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)).filter(Boolean);
+  const passing=S.lines.filter(l=>l.type==='bus'&&(ROUTE.get(l.id)?.stops||[]).some(x=>x.sid===s.id)&&(l.st[s.id]||{}).s===0);
+  let h=`<div class="ititle"><span class="dot${s.ic==='b'?' b':''}"></span><b>${esc(s.name)}</b><span class="sp"></span>${locBtn}${closeBtn}</div><div class="muted" style="font-size:12px">${SKINDS[s.kind]}${NET?.sn.get(s.id)?'':s.kind==='st'||s.kind==='tram'?'・<span class="bad">経路の上にありません</span>':''}</div>`;
+  if(!VIEW)h+=`<label class="f">名前<input type="text" data-s="name" value="${esc(s.name)}"></label>
+    <div class="grid2"><label class="f">種類<select data-s="kind">${Object.entries(SKINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f">アイコン<select data-s="ic"><option value="w"${s.ic==='w'?' selected':''}>○ 白丸</option><option value="b"${s.ic==='b'?' selected':''}>● 黒丸</option></select></label></div>
+    <label class="ck"><input type="checkbox" data-s="join"${s.join?' checked':''}> 100m以内の駅と乗換の帯でつなぐ</label>`;
+  h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(l.stops.find(x=>x.s===s.id)||{}).w?'<span class="meta">片方向</span>':''}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
+  if(passing.length)h+=`<div class="muted" style="font-size:12px">通過：${passing.map(l=>esc(l.name)).join('、')}</div>`;
+  if(!VIEW)h+=`<div class="row" style="margin-top:10px"><button class="btn" data-act="overlay">ここに別の駅を重ねる</button><button class="btn bad" data-act="delstn">削除</button></div>`;
+  return h;
+}
+function pathInsp(p){
+  const users=S.lines.filter(l=>TRACKT.has(l.type)&&(ROUTE.get(l.id)?.legs||[]).some(lg=>lg&&lg.steps.some(st=>st.e.pid===p.id)));
+  return`<div class="ititle"><b>経路</b><span class="muted">${(polyLen(p.pts)/1000).toFixed(2)} km</span><span class="sp"></span>${closeBtn}</div>
+  <label class="f">名前<input type="text" data-p="name" value="${esc(p.name)}" placeholder="（なし）"></label>
+  <div class="grid2"><label class="f">種類<select data-p="kind">${Object.entries(PKINDS).map(([k,v])=>`<option value="${k}"${p.kind===k?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label class="ck" style="margin-top:14px"><input type="checkbox" data-p="curve"${p.curve?' checked':''}> 曲線</label></div>
+  <div class="h">通る路線</div>${users.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span></div>`).join('')||'<p class="muted">通る路線はありません</p>'}
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="editpath">点を編集</button><button class="btn bad" data-act="delpath">削除</button></div>`;
+}
+
+/* ---- ドックの操作 ---- */
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;renderDock()}};
+function fitLL(pts){if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:17});else if(pts.length)map.setView(pts[0],Math.max(map.getZoom(),15))}
+function lineLL(ln){const R0=ROUTE.get(ln.id);if(!R0)return[];if(ln.type==='bus')return R0.poly;const a=(R0.legs||[]).flatMap(lg=>lg?lg.ll:[]);return a.length?a:ln.stops.map(x=>byId('stations',x.s)).filter(Boolean).map(s=>[s.lat,s.lng])}
+document.addEventListener('click',e=>{
+  const t=e.target;if(!t.closest('#dock'))return;
+  const tool=t.closest('[data-tool]');if(tool){const k=tool.dataset.tool;setTool(TOOL.t===k?null:k);return}
+  const set=t.closest('[data-set]');if(set){prefs[set.dataset.set]=set.dataset.v;savePrefs();applyTheme();renderDock();return}
+  const hide=t.closest('[data-hide]');if(hide){const id=hide.dataset.hide;if(S.hidden[id])delete S.hidden[id];else S.hidden[id]=true;persist();render();return}
+  const fold=t.closest('[data-fold]');if(fold){const id=fold.dataset.fold;if(S.closed[id])delete S.closed[id];else S.closed[id]=true;persist();renderDock();return}
+  const col=t.closest('[data-color]');if(col){const ln=byId('lines',SEL?.id);if(ln){snap();ln.color=col.dataset.color;commit()}return}
+  const gc=t.closest('[data-gcolor]');if(gc){const g=byId('groups',SEL?.id);if(g){snap();g.color=gc.dataset.gcolor;commit()}return}
+  const a=t.closest('[data-act]');
+  if(a){act(a.dataset.act,a);return}
+  if(t.closest('summary')){edOpen=!t.closest('details').open;return}
+  if(drag.moved)return;
+  const row=t.closest('.lrow[data-kind]');
+  if(row){const k=row.dataset.kind,id=row.dataset.id;
+    if(k==='stn'){const s=byId('stations',id);select({t:'stn',id});map.setView([s.lat,s.lng],Math.max(map.getZoom(),15))}
+    else select({t:k==='group'?'group':'line',id});}
+});
+function act(k,el){
+  const ln=SEL?.t==='line'&&byId('lines',SEL.id);
+  switch(k){
+    case'close':SEL=null;render();break;
+    case'locate':
+      if(SEL.t==='line')fitLL(lineLL(ln));
+      if(SEL.t==='group')fitLL(S.lines.filter(l=>inGroupTree(l.g,SEL.id)).flatMap(lineLL));
+      if(SEL.t==='stn'){const s=byId('stations',SEL.id);map.setView([s.lat,s.lng],Math.max(map.getZoom(),15))}
+      break;
+    case'newline':newLine();break;
+    case'hidemode':hideMode=!hideMode;if(!hideMode&&Object.keys(S.hidden).length){S.hidden={};persist()}render();break;
+    case'stops':setTool(TOOL.t==='stops'&&TOOL.line===ln.id?null:'stops',{line:ln.id});break;
+    case'busedit':setTool('bus',{edit:ln.id,pts:ln.pts.map(p=>p.slice()),geom:ln.geom.map(g=>g.slice())});tab='lines';render();break;
+    case'copy':{snap();const c=JSON.parse(JSON.stringify(ln));c.id=uid();c.name=ln.name+' コピー';c.u=0;
+      if(!ln.g){const g={id:uid(),name:ln.name,parent:null,color:''};S.groups.push(g);ln.g=g.id;c.g=g.id}
+      S.lines.splice(S.lines.indexOf(ln)+1,0,c);SEL={t:'line',id:c.id};commit();break}
+    case'delline':snap();S.lines=S.lines.filter(l=>l!==ln);if(TOOL.t==='stops')TOOL={t:null};SEL=null;commit();note(`${ln.name}を削除しました（元に戻せます）`);break;
+    case'opengroup':select({t:'group',id:ln.g});break;
+    case'gostn':{const s=byId('stations',el.closest('[data-sid]').dataset.sid);if(s)map.panTo([s.lat,s.lng]);break}
+    case'rmstop':{const sid=el.closest('[data-sid]').dataset.sid;snap();ln.stops=ln.stops.filter(x=>x.s!==sid);if(ln.stops.length<3)ln.loop=false;commit();break}
+    case'way':{TOOL.line=TOOL.line||ln.id;cycleWay(el.closest('[data-sid]').dataset.sid);break}
+    case'pass':{const sid=el.closest('[data-sid]').dataset.sid;snap();if((ln.st[sid]||{}).s===0)delete ln.st[sid];else ln.st[sid]={s:0};commit();break}
+    case'sty':{const leg=+el.closest('[data-leg]').dataset.leg,cur=ln.sty[leg]||ln.style,ks=Object.keys(STYLES),nx=ks[(ks.indexOf(cur)+1)%ks.length];snap();if(nx===ln.style)delete ln.sty[leg];else ln.sty[leg]=nx;commit();break}
+    case'ungroup':{const g=byId('groups',SEL.id);snap();for(const x of S.groups)if(x.parent===g.id)x.parent=g.parent;for(const l of S.lines)if(l.g===g.id)l.g=g.parent;S.groups=S.groups.filter(x=>x!==g);SEL=null;commit();break}
+    case'overlay':{const s=byId('stations',SEL.id);snap();const o={id:uid(),name:s.name+'（2）',lat:s.lat,lng:s.lng,kind:s.kind,ic:s.ic,join:true};S.stations.push(o);SEL={t:'stn',id:o.id};commit();note('同じ位置に駅を重ねて置きました');break}
+    case'delstn':snap();removeStation(SEL.id);SEL=null;commit();break;
+    case'editpath':{const id=SEL.id;setTool('edit');TOOL.pid=id;SEL={t:'path',id};render();break}
+    case'delpath':snap();S.paths=S.paths.filter(p=>p.id!==SEL.id);SEL=null;commit();break;
+    case'saves':openSaves();break;
+    case'exp':exportData();break;
+    case'imp':$('#file').click();break;
+    case'share':openShare();break;
+    case'pub':openPublish();break;
+  }
+}
+document.addEventListener('change',e=>{
+  const t=e.target;if(!t.closest('#dock'))return;
+  if(t.dataset.f){const ln=byId('lines',SEL?.id);if(!ln)return;const f=t.dataset.f;
+    if(f==='g'&&t.value==='__new'){snap();const g={id:uid(),name:'グループ'+(S.groups.length+1),parent:ln.g||null,color:''};S.groups.push(g);ln.g=g.id;commit();return}
+    snap();
+    if(f==='w'||f==='op')ln[f]=+t.value;else if(f==='loop')ln.loop=t.checked;else if(f==='g')ln.g=t.value||null;
+    else if(f==='name')ln.name=t.value.trim()||ln.name;else ln[f]=t.value.trim();
+    if(f==='type'&&ln.type==='ropeway'&&ln.style==='solid'){}
+    commit();
+  }
+  if(t.dataset.g){const g=byId('groups',SEL?.id);if(!g)return;snap();if(t.dataset.g==='name')g.name=t.value.trim()||g.name;else g.parent=t.value||null;commit()}
+  if(t.dataset.s){const s=byId('stations',SEL?.id);if(!s)return;snap();const f=t.dataset.s;if(f==='join')s.join=t.checked;else if(f==='name')s.name=t.value.trim()||s.name;else s[f]=t.value;commit()}
+  if(t.dataset.p){const p=byId('paths',SEL?.id);if(!p)return;snap();const f=t.dataset.p;if(f==='curve')p.curve=t.checked;else p[f]=t.value.trim();commit()}
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='range'&&t.dataset.f){const l=t.closest('label');if(l)l.firstChild.textContent=t.dataset.f==='w'?`線の太さ ${t.value}px`:`不透明度 ${Math.round(t.value*100)}%`}});
+function newLine(){
+  if(VIEW)return;
+  snap();const ln={id:uid(),name:nextName('路線'),type:'rail',color:nextColour(),sym:'',shape:'c',op:1,w:5,style:'solid',sty:{},stops:[],loop:false,g:null};
+  S.lines.push(ln);SEL={t:'line',id:ln.id};tab='lines';edOpen=true;save();computeModel();setTool('stops',{line:ln.id});
+  if(lastPtr!=='touch')setTimeout(()=>{const i=$('#insp input[data-f=name]');if(i){i.focus();i.select()}},30);
+}
+
+/* ---- 路線一覧のドラッグ（マウス・ペン）：並べ替えとグループ化 ---- */
+const drag={row:null,moved:false};
+$('#tabarea').addEventListener('pointerdown',e=>{
+  if(VIEW||e.pointerType==='touch'||e.button!==0)return;
+  const row=e.target.closest('#ltree .lrow');if(!row||e.target.closest('input,button,[data-fold]'))return;
+  drag.row=row;drag.x=e.clientX;drag.y=e.clientY;drag.moved=false;drag.target=null;
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag.row)return;
+  if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+  drag.moved=true;drag.row.classList.add('dragging');
+  document.querySelectorAll('#ltree .lrow').forEach(r=>r.classList.remove('drop-in','drop-top','drop-bot'));
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('#ltree .lrow');
+  drag.target=null;if(!el||el===drag.row)return;
+  const r=el.getBoundingClientRect(),f=(e.clientY-r.top)/r.height,zone=f<1/3?'top':f>2/3?'bot':'in';
+  el.classList.add('drop-'+zone);drag.target={el,zone};
+});
+document.addEventListener('pointerup',()=>{
+  if(!drag.row)return;
+  const{row,target,moved}=drag;drag.row=null;
+  if(!moved){return}
+  setTimeout(()=>{drag.moved=false},0);
+  if(!target){renderDock();return}
+  const dk=row.dataset.kind,did=row.dataset.id,tk=target.el.dataset.kind,tid=target.el.dataset.id;
+  const D=dk==='line'?byId('lines',did):byId('groups',did),T=tk==='line'?byId('lines',tid):byId('groups',tid);
+  const parentOf=o=>o.type!==undefined?o.g:o.parent,setParent=(o,p)=>{if(o.type!==undefined)o.g=p;else o.parent=p};
+  if(dk==='group'&&tk==='group'&&inGroupTree(tid,did)){renderDock();return}
+  if(dk==='group'&&tk==='line'&&inGroupTree(T.g,did)){renderDock();return}
+  snap();
+  if(target.zone==='in'){
+    if(tk==='group')setParent(D,T.id);
+    else if(dk==='line'&&T.g&&T.g!==D.g)setParent(D,T.g);
+    else{const g={id:uid(),name:T.name,parent:T.g||null,color:''};S.groups.push(g);setParent(D,g.id);T.g=g.id}
+  }else{
+    setParent(D,parentOf(T)||null);
+    if(dk===tk){const arr=dk==='line'?S.lines:S.groups;arr.splice(arr.indexOf(D),1);arr.splice(arr.indexOf(T)+(target.zone==='bot'?1:0),0,D)}
+  }
+  commit();
+});
+
+/* ---- スマホ：ドックの高さ ---- */
+$('#grab').addEventListener('pointerdown',e=>{
+  const g=e.currentTarget;g.setPointerCapture(e.pointerId);
+  const mv=ev=>{const h=Math.max(120,Math.min(innerHeight*.7,innerHeight-ev.clientY));document.documentElement.style.setProperty('--dock-h',h+'px');map.invalidateSize()};
+  g.addEventListener('pointermove',mv);g.addEventListener('pointerup',()=>g.removeEventListener('pointermove',mv),{once:true});
+});
+addEventListener('resize',()=>map.invalidateSize());
+
+/* ---- キー ---- */
+document.addEventListener('keydown',e=>{
+  if(VIEW||e.target.closest('input,select,textarea')||$('#dlg').classList.contains('show'))return;
+  const k=e.key;
+  if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='y'){e.preventDefault();redo();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const tools={'1':'track','2':'station','3':'delete','4':'edit',u:'bus',o:'ferry'};
+  if(tools[k.toLowerCase()]){const t=tools[k.toLowerCase()];tab='build';setTool(TOOL.t===t?null:t);return}
+  if(k==='Escape'){
+    if(TOOL.t==='track'&&TOOL.ghost){TOOL.ghost=null;hideTouch();drawOverlay();return}
+    if(TOOL.t==='track'&&TOOL.last){endRun();return}
+    if((TOOL.t==='bus'&&TOOL.pts.length>=2&&!TOOL.edit)){finishBus();return}
+    if((TOOL.t==='ferry'&&TOOL.stops.length>=2&&!TOOL.edit)){finishFerry();return}
+    if(TOOL.t){setTool(null);return}
+    if(SEL){SEL=null;render()}return;
+  }
+  if(k==='Enter'){if(TOOL.t==='bus')finishBus();else if(TOOL.t==='ferry')finishFerry();else if(TOOL.t==='stops')setTool(null);return}
+  if(k==='Backspace'&&TOOL.t==='bus'){busBack();return}
+  if(k.toLowerCase()==='n'){newLine();return}
+  if(k.toLowerCase()==='s'&&SEL?.t==='line'){const ln=byId('lines',SEL.id);if(ln&&ln.type!=='bus')setTool(TOOL.t==='stops'?null:'stops',{line:ln.id})}
+});
+$('#undo').onclick=undo;$('#redo').onclick=redo;
 
 /* ================= ダイアログ ================= */
 function ask({title,text,fields=[],buttons}){
   return new Promise(res=>{
     const f=$('#dform');
-    f.innerHTML=`<h2>${esc(title)}</h2>`+(text?`<p class="note">${text}</p>`:'')+fields.map(([k,lab,v,ph,typ,opts])=>{
-      if(typ==='select')return `<label>${esc(lab)}<select name="${k}">${opts.map(([ov,ot])=>`<option value="${esc(ov)}"${String(ov)===String(v??'')?' selected':''}>${esc(ot)}</option>`).join('')}</select></label>`;
-      if(typ==='check')return `<label class="ck"><input type="checkbox" name="${k}"${v?' checked':''}>${esc(lab)}</label>`;
-      if(typ==='range')return `<label>${esc(lab)} <output>${Math.round(v*100)}%</output><input type="range" name="${k}" min="0.1" max="1" step="0.05" value="${v}"></label>`;
-      if(typ==='color')return `<label>${esc(lab)}<input type="color" name="${k}" value="${esc(v)}"></label>`;
-      return `<label>${esc(lab)}<input type="text" name="${k}" value="${esc(v)}" placeholder="${esc(ph||'')}"${typ==='ro'?' readonly':''}></label>`;
-    }).join('')+`<div class="btns">${buttons.map(([t,v,c])=>`<button type="button" class="btn ${c||''}" value="${v}">${esc(t)}</button>`).join('')}</div>`;
+    f.innerHTML=`<h2>${esc(title)}</h2>`+(text?`<p>${text}</p>`:'')+fields.map(([k,lab,v,ph,typ])=>`<label>${esc(lab)}<input type="text" name="${k}" value="${esc(v)}" placeholder="${esc(ph||'')}"${typ==='ro'?' readonly':''}></label>`).join('')
+      +`<div class="btns">${buttons.map(([t,v,c])=>`<button type="button" class="btn ${c||''}" value="${v}">${esc(t)}</button>`).join('')}</div>`;
     const dlg=$('#dlg');dlg.classList.add('show');
-    const done=v=>{dlg.classList.remove('show');f.onclick=f.onsubmit=f.oninput=dlg.onclick=null;res(v)};
-    const collect=btn=>{const o={btn};for(const el of f.elements)if(el.name)o[el.name]=el.type==='checkbox'?(el.checked?'1':''):el.value.trim();return o};
-    f.oninput=e=>{if(e.target.type==='range')e.target.previousElementSibling.textContent=Math.round(e.target.value*100)+'%'};
+    const done=v=>{dlg.classList.remove('show');f.onclick=f.onsubmit=dlg.onclick=null;res(v)};
+    const collect=btn=>{const o={btn};for(const el of f.elements)if(el.name)o[el.name]=el.value.trim();return o};
     f.onclick=e=>{const b=e.target.closest('button');if(b)done(collect(b.value))};
     f.onsubmit=e=>{e.preventDefault();done(collect(buttons[0][1]))};
     dlg.onclick=e=>{if(e.target===dlg)done(null)};
   });
 }
-function groupOptions(exclude){
-  const out=[['','（なし）']];
-  const walk=(parent,d)=>{for(const g of S.groups.filter(x=>(x.parent||null)===parent)){if(exclude&&exclude.has(g.id))continue;out.push([g.id,'　'.repeat(d)+g.name]);walk(g.id,d+1)}};
-  walk(null,0);
-  for(const g of S.groups)if(g.parent&&!byId('groups',g.parent)&&!(exclude&&exclude.has(g.id)))out.push([g.id,g.name]);
-  return out;
-}
-function descendants(gid){const s=new Set([gid]);let ch=true;while(ch){ch=false;for(const g of S.groups)if(s.has(g.parent)&&!s.has(g.id)){s.add(g.id);ch=true}}return s}
-const routeFields=r=>[['name','路線名',r.name],['type','種別',r.type,'','select',Object.entries(TYPES)],['color','線の色',r.color,'','color'],['op','不透明度',r.op,'','range'],['style','基本の線種',r.style,'','select',Object.entries(STYLES)],['g','グループ',r.g||'','','select',groupOptions()]];
-async function newRoute(){
-  const r={id:uid(),name:`路線${S.routes.length+1}`,type:'bus',color:COLORS[S.routes.length%COLORS.length],op:1,style:'solid',legs:[],sty:{},st:{},g:panel.group||null};
-  const a=await ask({title:'新しい路線',fields:[...routeFields(r),['draw','新しい経路を描く（既存の経路を使うときは外す）',1,'','check']],buttons:[['作成','ok','on'],['キャンセル','x']]});
-  if(a?.btn!=='ok')return;
-  snap();
-  Object.assign(r,{name:a.name||r.name,type:a.type,color:a.color,op:+a.op,style:a.style,g:a.g||null});
-  S.routes.push(r);S.active=r.id;panel.detail=r.id;panel.tab='routes';
-  if(a.draw){const p={id:uid(),name:r.name,pts:[],curve:true};S.paths.push(p);r.legs.push({p:p.id,r:false});S.apath=p.id;save();setMode('path')}
-  else{save();setMode('legs')}
-}
-async function editRoute(r){
-  const a=await ask({title:'路線設定',fields:routeFields(r),buttons:[['保存','ok','on'],['路線を削除','del','danger'],['閉じる','x']]});
-  if(!a||a.btn==='x')return;
-  snap();
-  if(a.btn==='del'){S.routes=S.routes.filter(x=>x!==r);S.active=null;panel.detail=null}
-  else Object.assign(r,{name:a.name||r.name,type:a.type,color:a.color,op:+a.op,style:a.style,g:a.g||null});
-  commit();
-}
-async function editGroup(g){
-  const isNew=!g;
-  g=g||{id:uid(),name:`グループ${S.groups.length+1}`,parent:null};
-  const btns=[[isNew?'作成':'保存','ok','on']];if(!isNew)btns.push(['グループを削除','del','danger']);btns.push(['閉じる','x']);
-  const a=await ask({title:isNew?'新しいグループ':'グループ設定',text:isNew?'路線の「路線設定」でグループを選ぶと、その中に入ります。':'',fields:[['name','グループ名',g.name],['parent','親グループ',g.parent||'','','select',groupOptions(isNew?null:descendants(g.id))]],buttons:btns});
-  if(!a||a.btn==='x')return;
-  snap();
-  if(a.btn==='del'){
-    for(const x of S.groups)if(x.parent===g.id)x.parent=g.parent;
-    for(const r of S.routes)if(r.g===g.id)r.g=g.parent;
-    S.groups=S.groups.filter(x=>x!==g);
-  }else{g.name=a.name||g.name;g.parent=a.parent||null;if(isNew)S.groups.push(g)}
-  commit();
-}
-async function editStation(s){
-  const at=routesAt(s);
-  const a=await ask({title:'駅・停留所',text:at.length?esc(at.map(x=>`${x.r.name}（${x.stop?'停車':'通過'}）`).join('、')):'この駅を通る路線はまだありません。',
-    fields:[['name','名称',s.name],['ic','アイコン',s.ic,'','select',[['w','○ 白丸'],['b','● 黒丸']]],['join','複数路線のアイコンをつなげる',s.join?1:'','','check']],
-    buttons:[['保存','ok','on'],['削除','del','danger'],['閉じる','x']]});
-  if(!a||a.btn==='x')return;
-  snap();
-  if(a.btn==='del'){S.stations=S.stations.filter(x=>x!==s);for(const r of S.routes)delete r.st[s.id]}
-  else Object.assign(s,{name:a.name||s.name,ic:a.ic,join:!!a.join});
-  commit();
-}
-function routesAt(s){
-  const out=[];
-  for(const r of S.routes){const n=routeSeq(r).find(n=>n.sid===s.id);if(n)out.push({r,stop:stopOf(r,s.id).s})}
-  return out;
-}
-function stationInfo(s){
-  const at=routesAt(s).filter(x=>visible(x.r));
-  ask({title:s.name,text:at.length?at.map(x=>`<span class="dots"><i style="background:${esc(x.r.color)}"></i></span> ${esc(x.r.name)}：${x.stop?'停車':'通過'}`).join('<br>'):'この駅を通る路線はありません。',buttons:[['閉じる','x']]});
-}
-async function editPath(p){
-  const users=S.routes.filter(r=>r.legs.some(l=>l.p===p.id));
-  const a=await ask({title:'経路設定',text:users.length?'この経路を通る路線：'+esc(users.map(r=>r.name).join('、')):'この経路を通る路線はまだありません。',
-    fields:[['name','経路名',p.name],['curve','曲線でつなぐ',p.curve?1:'','','check']],buttons:[['保存','ok','on'],['経路を削除','del','danger'],['閉じる','x']]});
-  if(!a||a.btn==='x')return;
-  snap();
-  if(a.btn==='del'){
-    S.paths=S.paths.filter(x=>x!==p);if(S.apath===p.id)S.apath=null;
-    for(const r of S.routes){r.legs=r.legs.filter(l=>l.p!==p.id);for(const k in r.sty)if(k.startsWith(p.id+':'))delete r.sty[k]}
-  }else Object.assign(p,{name:a.name||p.name,curve:!!a.curve});
-  commit();
-}
-
-/* ================= パネル ================= */
-const eye=id=>`<button class="eye${S.hidden[id]?' off':''}" data-eye="${esc(id)}" aria-label="表示の切り替え">${S.hidden[id]?EYE_OFF:EYE}</button>`;
-const swatch=r=>`<span class="sw" style="background:${esc(r.color)};opacity:${r.op}"></span>`;
-const parentOf=x=>x&&byId('groups',x)?x:null;
-const stopCount=r=>routeSeq(r).filter(n=>stopOf(r,n.sid).s).length;
-function countRoutes(gid){const d=descendants(gid);return S.routes.filter(r=>d.has(r.g)).length}
-function treeHTML(parent,depth){
-  let h='';
-  for(const g of S.groups.filter(x=>parentOf(x.parent)===parent&&x.id!==parent)){
-    const open=!S.closed[g.id];
-    h+=`<div class="row grp" data-g="${esc(g.id)}" style="--d:${depth}">${eye(g.id)}<span class="car">${open?'▾':'▸'}</span><span class="nm">${esc(g.name)}</span><small>${countRoutes(g.id)}路線</small>${VIEW?'':`<button class="ib" data-gedit="${esc(g.id)}" aria-label="グループ設定">…</button>`}</div>`;
-    if(open&&depth<20)h+=treeHTML(g.id,depth+1);
-  }
-  for(const r of S.routes.filter(x=>parentOf(x.g)===parent))
-    h+=`<div class="row${r.id===S.active?' act':''}" data-r="${esc(r.id)}" style="--d:${depth}">${eye(r.id)}${swatch(r)}<span class="nm">${esc(r.name)}</span><small>${TYPES[r.type]}・${stopCount(r)}駅</small><span class="chev">›</span></div>`;
-  return h;
-}
-function renderPanel(){
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===panel.tab));
-  const A=$('#acts'),Ls=$('#list');
-  const r=panel.detail&&byId('routes',panel.detail);
-  if(panel.tab==='routes'&&r){
-    A.innerHTML=`<button class="btn" data-a="back">‹ 一覧</button>`+(VIEW?'':`<button class="btn" data-a="redit">路線設定</button><button class="btn${mode==='legs'?' on':''}" data-a="legs">経路を選ぶ</button><button class="btn${mode==='brush'?' on':''}" data-a="brush">線種</button><button class="btn" data-a="rev">逆向き</button>`);
-    const seq=routeSeq(r);
-    const legs=r.legs.map(l=>byId('paths',l.p)?.name).filter(Boolean);
-    let h=`<div class="info">${swatch(r)} <b>${esc(r.name)}</b>　経路：${legs.length?esc(legs.join(' → ')):'なし'}</div>`;
-    if(!seq.length)h+=`<div class="empty">この路線の経路上（${STN_M}m以内）に駅がありません。${VIEW?'':'「駅」モードで経路の上をタップして駅を置いてください。'}</div>`;
-    h+=seq.map((n,i)=>{
-      const s=byId('stations',n.sid),c=stopOf(r,n.sid);
-      return `<div class="row" data-sid="${esc(n.sid)}"><span class="no">${i+1}</span><span class="nm">${esc(s?.name)}</span>`+(VIEW?`<small>${c.s?'停車':'通過'}</small>`:
-        `<button class="sb${c.s?' on':' off'}" data-act="s">${c.s?'停車':'通過'}</button><button class="sb" data-act="tri">${c.tri==='L'?'◁ 左':c.tri==='R'?'右 ▷':'三角なし'}</button><button class="sb" data-act="ic">${c.ic==='b'?'●':c.ic==='w'?'○':'既定'}</button>`)+'</div>';
-    }).join('');
-    Ls.innerHTML=h;return;
-  }
-  if(panel.tab==='routes'){
-    A.innerHTML=VIEW?'':`<button class="btn" data-a="newr">＋ 路線</button><button class="btn" data-a="newg">＋ グループ</button><button class="btn" data-a="exp">書き出し</button><button class="btn" data-a="imp">読み込み</button><button class="btn" data-a="share">共有設定</button><button class="btn" data-a="pub">公開</button>`;
-    Ls.innerHTML=treeHTML(null,0)||`<div class="empty">${VIEW?'路線がありません。':'「＋ 路線」で路線を作ります。経路を描くと路線の線になり、同じ経路を別の路線でも使えます。'}</div>`;
-  }
-  if(panel.tab==='stations'){
-    A.innerHTML=VIEW?'':`<button class="btn${mode==='stn'?' on':''}" data-a="stn">＋ 駅を置く</button>`;
-    const list=[...S.stations].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-    Ls.innerHTML=list.map(s=>{const at=routesAt(s).filter(x=>x.stop&&visible(x.r));
-      return `<div class="row" data-st="${esc(s.id)}"><span>${s.ic==='b'?'●':'○'}</span><span class="nm">${esc(s.name)}</span><span class="dots">${at.map(x=>`<i style="background:${esc(x.r.color)}"></i>`).join('')}</span><small>${at.length}路線</small></div>`}).join('')||'<div class="empty">駅がありません。</div>';
-  }
-  if(panel.tab==='paths'){
-    A.innerHTML=`<button class="btn" data-a="newp">＋ 経路</button>`;
-    Ls.innerHTML=S.paths.map(p=>{const users=S.routes.filter(r=>r.legs.some(l=>l.p===p.id));const km=GEO[p.id]?(GEO[p.id].tot*Math.cos((p.pts[0]?.[0]||35)*Math.PI/180)/1000).toFixed(2):'0.00';
-      return `<div class="row${p.id===S.apath&&mode==='path'?' act':''}" data-p="${esc(p.id)}"><span class="dots">${users.map(r=>`<i style="background:${esc(r.color)}"></i>`).join('')||'<i style="background:#aab4bd"></i>'}</span><span class="nm">${esc(p.name)}</span><small>${km}km・${users.length}路線</small><button class="ib" data-pedit="${esc(p.id)}" aria-label="経路設定">…</button></div>`}).join('')||'<div class="empty">経路がありません。「＋ 経路」で地図をタップして描きます。</div>';
-  }
-}
-$('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;panel.tab=b.dataset.t;panel.detail=null;renderPanel()};
-function fitTo(pts){if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[40,40],maxZoom:17});else if(pts.length)map.setView(pts[0],Math.max(map.getZoom(),15))}
-function openRoute(id){
-  const r=byId('routes',id);if(!r)return;
-  S.active=id;panel.tab='routes';panel.detail=id;persist();render();
-}
-$('#acts').onclick=e=>{
-  const b=e.target.closest('[data-a]');if(!b)return;
-  const k=b.dataset.a,r=cur();
-  if(k==='back'){panel.detail=null;S.active=null;if(mode==='legs'||mode==='brush')mode='view';setMode(mode)}
-  if(k==='redit'&&r)editRoute(r);
-  if(k==='legs')setMode(mode==='legs'?'view':'legs');
-  if(k==='brush'){if(r)brush=r.style==='solid'?'dash':'solid';setMode(mode==='brush'?'view':'brush')}
-  if(k==='rev'&&r){snap();r.legs.reverse();for(const l of r.legs)l.r=!l.r;for(const c of Object.values(r.st))if(c.tri)c.tri=c.tri==='L'?'R':'L';commit()}
-  if(k==='newr')newRoute();
-  if(k==='newg')editGroup(null);
-  if(k==='exp')exportData();
-  if(k==='imp')$('#file').click();
-  if(k==='share')openShare();
-  if(k==='pub')openPublish();
-  if(k==='stn')setMode(mode==='stn'?'view':'stn');
-  if(k==='newp'){S.apath=null;setMode('path');toast('地図をタップして経路を描き始めてください')}
-};
-$('#list').onclick=e=>{
-  const ey=e.target.closest('[data-eye]');
-  if(ey){const id=ey.dataset.eye;if(S.hidden[id])delete S.hidden[id];else S.hidden[id]=true;persist();render();return}
-  const ge=e.target.closest('[data-gedit]');if(ge){editGroup(byId('groups',ge.dataset.gedit));return}
-  const pe=e.target.closest('[data-pedit]');if(pe){editPath(byId('paths',pe.dataset.pedit));return}
-  const g=e.target.closest('[data-g]');if(g){const id=g.dataset.g;if(S.closed[id])delete S.closed[id];else S.closed[id]=true;persist();renderPanel();return}
-  const rr=e.target.closest('[data-r]');
-  if(rr){openRoute(rr.dataset.r);const r=cur();fitTo(r.legs.flatMap(l=>GEO[l.p]?.ll||[]));return}
-  const st=e.target.closest('[data-st]');
-  if(st){const s=byId('stations',st.dataset.st);map.setView([s.lat,s.lng],Math.max(map.getZoom(),15));if(VIEW)stationInfo(s);else editStation(s);return}
-  const p=e.target.closest('[data-p]');
-  if(p){S.apath=p.dataset.p;setMode('path');fitTo(GEO[S.apath]?.ll||[]);return}
-  const row=e.target.closest('[data-sid]');
-  if(row){
-    const r=cur(),sid=row.dataset.sid,s=byId('stations',sid);if(!r||!s)return;
-    const act=e.target.closest('[data-act]')?.dataset.act;
-    if(!act||VIEW){map.panTo([s.lat,s.lng]);return}
-    snap();
-    const c=r.st[sid]||(r.st[sid]={});
-    if(act==='s')c.s=c.s===0?1:0;
-    if(act==='tri')c.tri=c.tri==='L'?'R':c.tri==='R'?'':'L';
-    if(act==='ic')c.ic=c.ic==='b'?'w':c.ic==='w'?'':'b';
-    if(c.s!==0)delete c.s;if(!c.tri)delete c.tri;if(!c.ic)delete c.ic;
-    if(!Object.keys(c).length)delete r.st[sid];
-    commit();
-  }
-};
-$('#undo').onclick=()=>{if(!hist.length){toast('これ以上戻せません');return}S=norm(JSON.parse(hist.pop()));if(panel.detail&&!byId('routes',panel.detail))panel.detail=null;commit()};
 
 /* ================= 書き出し・読み込み ================= */
 function download(name,txt){
   const u=URL.createObjectURL(new Blob([txt],{type:'application/json'}));
-  const l=document.createElement('a');l.href=u;l.download=name;document.body.append(l);l.click();l.remove();
-  setTimeout(()=>URL.revokeObjectURL(u),2000);
+  const l=document.createElement('a');l.href=u;l.download=name;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
 }
 function toGeoJSON(){
-  const features=[];
-  for(const r of S.routes){
-    const lines=r.legs.map(l=>{const g=GEO[l.p];if(!g)return null;const c=g.ll.map(x=>[+x.lng.toFixed(6),+x.lat.toFixed(6)]);return l.r?c.reverse():c}).filter(Boolean);
-    const stops=routeSeq(r).filter(n=>stopOf(r,n.sid).s).map(n=>byId('stations',n.sid)?.name);
-    features.push({type:'Feature',properties:{kind:'route',name:r.name,type:r.type,color:r.color,opacity:r.op,style:r.style,stations:stops},geometry:{type:'MultiLineString',coordinates:lines}});
+  const F=[];const c=p=>[+(+p[1]).toFixed(6),+(+p[0]).toFixed(6)];
+  for(const ln of S.lines){
+    const R0=ROUTE.get(ln.id);const lines=ln.type==='bus'?[R0.poly]:(R0.legs||[]).filter(Boolean).map(l=>l.ll);
+    const names=ln.type==='bus'?(R0.stops||[]).filter(x=>(ln.st[x.sid]||{}).s!==0).map(x=>byId('stations',x.sid)?.name):ln.stops.map(x=>byId('stations',x.s)?.name);
+    F.push({type:'Feature',properties:{kind:'line',name:ln.name,type:ln.type,color:ln.color,width:ln.w,opacity:ln.op,style:ln.style,stations:names},geometry:{type:'MultiLineString',coordinates:lines.map(l=>l.map(c))}});
   }
-  for(const s of S.stations)features.push({type:'Feature',properties:{kind:'station',name:s.name,icon:s.ic==='b'?'black':'white',routes:routesAt(s).filter(x=>x.stop).map(x=>x.r.name)},geometry:{type:'Point',coordinates:[s.lng,s.lat]}});
-  return {type:'FeatureCollection',features};
+  for(const p of S.paths)F.push({type:'Feature',properties:{kind:'track',track:p.kind,name:p.name},geometry:{type:'LineString',coordinates:p.pts.map(c)}});
+  for(const s of S.stations)F.push({type:'Feature',properties:{kind:'station',station:s.kind,name:s.name,icon:s.ic==='b'?'black':'white',lines:[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)?.name)},geometry:{type:'Point',coordinates:[s.lng,s.lat]}});
+  return{type:'FeatureCollection',features:F};
 }
 async function exportData(){
-  const nm=curSave().name.replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toLocaleDateString('sv');
+  const nm=(VIEW?roomLabel(VIEW):curSave().name).replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toLocaleDateString('sv');
   const a=await ask({title:'書き出し',text:'「バックアップ」はこのアプリで読み込み直せる形式です。GeoJSON は QGIS などの地図ソフト向けです。',buttons:[['バックアップ','bk','on'],['GeoJSON','gj'],['GeoJSONをコピー','cp'],['閉じる','x']]});
-  if(a?.btn==='bk'){const d={format:'rosen-v2'};for(const c of COLS)d[c]=S[c];download(nm+'.json',JSON.stringify(d))}
+  if(a?.btn==='bk'){const d={format:'rosen-v3'};for(const c of COLS)d[c]=S[c];download(nm+'.json',JSON.stringify(d))}
   if(a?.btn==='gj')download(nm+'.geojson',JSON.stringify(toGeoJSON()));
-  if(a?.btn==='cp'){try{await navigator.clipboard.writeText(JSON.stringify(toGeoJSON()));toast('コピーしました')}catch(e){toast('コピーできませんでした')}}
+  if(a?.btn==='cp'){try{await navigator.clipboard.writeText(JSON.stringify(toGeoJSON()));note('コピーしました')}catch(e){note('コピーできませんでした',true)}}
 }
 $('#file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
-    const j=JSON.parse(await f.text());
-    snap();
-    if(j.format==='rosen-v2'||j.paths){
-      const d=norm(j),now=Date.now();for(const c of COLS)for(const o of d[c])o.u=o.u||now;
+    const j=JSON.parse(await f.text());snap();
+    if(j.format||j.paths||j.routes||j.lines){
+      const d=norm(migrate(j)),now=Date.now();for(const c of COLS)for(const o of d[c])o.u=o.u||now;
       const m=mergeData(S,d);for(const c of COLS)S[c]=m[c];S.del=m.del;
     }else{
-      let n=0;const nr=[];
       for(const ft of j.features||[]){
         const p=ft.properties||{},g=ft.geometry||{};
         const lines=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:null;
-        if(lines){
-          const r={id:uid(),name:String(p.name||'読込路線'),type:TYPES[p.type]?p.type:'other',color:p.color,op:+p.opacity||1,style:p.style,legs:[],sty:{},st:{},g:null};
-          for(const ln of lines){const pa={id:uid(),name:r.name,pts:ln.map(([x,y])=>[+y,+x]),curve:false};S.paths.push(pa);r.legs.push({p:pa.id,r:false})}
-          S.routes.push(r);nr.push(r);n++;
-        }
-        if(g.type==='Point')S.stations.push({id:uid(),name:String(p.name||'駅'),lat:+g.coordinates[1],lng:+g.coordinates[0],ic:p.icon==='black'?'b':'w',join:true});
+        if(lines)for(const ln of lines)if(ln.length>1)S.paths.push({id:uid(),name:String(p.name||''),pts:ln.map(([x,y])=>r7([y,x])),curve:false,kind:'rail'});
+        if(g.type==='Point')S.stations.push({id:uid(),name:String(p.name||'駅'),lat:+g.coordinates[1],lng:+g.coordinates[0],kind:'st',ic:p.icon==='black'?'b':'w',join:true});
       }
-      if(!n&&!S.stations.length)throw 0;
+      attachStations(S);
     }
-    S=norm(S);commit();
-    fitTo([...S.paths.flatMap(p=>p.pts),...S.stations.map(s=>[s.lat,s.lng])]);
-    toast('読み込みました');
-  }catch(err){toast('ファイルを読み込めませんでした')}
+    S=norm(S);commit();fitLL([...S.paths.flatMap(p=>p.pts),...S.stations.map(s=>[s.lat,s.lng])]);note('読み込みました');
+  }catch(err){note('ファイルを読み込めませんでした',true)}
 };
 
 /* ================= 共有・公開（Google Apps Script） ================= */
 let pushT=0,inflight=false;
-function status(t,c){const b=$('#sync');b.textContent=t;b.dataset.s=c||'';b.hidden=!(cfg||VIEW)||!t}
+function status(t,c){const b=$('#sync');b.textContent=t||'';b.dataset.s=c||''}
 async function api(o,url=cfg?.url){
   const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:cfg?.key,...o})});
   const j=await res.json();if(j.error)throw new Error(j.error);return j;
@@ -856,16 +1565,15 @@ async function api(o,url=cfg?.url){
 function later(){if(!cfg||VIEW)return;clearTimeout(pushT);pushT=setTimeout(sync,1500);status('未送信','wait')}
 function applyRemote(d,sid){
   if(!d||VIEW||sid!==IX.cur)return;
-  const m=norm(mergeData(S,d));
+  const m=norm(mergeData(S,norm(migrate(d))));
   if(JSON.stringify(COLS.map(c=>m[c]).concat(m.del))===JSON.stringify(COLS.map(c=>S[c]).concat(S.del)))return;
   for(const c of COLS)S[c]=m[c];S.del=m.del;
-  if(S.active&&!cur()){S.active=null;panel.detail=null}
-  if(S.apath&&!curPath())S.apath=null;
-  hist.length=0;rebase();persist();render();
+  if(SEL&&!byId({line:'lines',group:'groups',stn:'stations',path:'paths'}[SEL.t],SEL.id))SEL=null;
+  hist.length=0;fut.length=0;rebase();persist();computeModel();render();
 }
 async function sync(){
   if(!cfg||inflight||VIEW)return;
-  if(dragging||$('#dlg').classList.contains('show')){clearTimeout(pushT);pushT=setTimeout(sync,2000);return}
+  if(TOOL.drag||TOOL.busy||$('#dlg').classList.contains('show')){clearTimeout(pushT);pushT=setTimeout(sync,2000);return}
   inflight=true;status('同期中…','wait');
   const sid=IX.cur,data={del:S.del};for(const c of COLS)data[c]=S[c];
   try{const j=await api({room:curSave().room,data});applyRemote(j.data,sid);status('同期済 '+hhmm(),'ok')}
@@ -874,95 +1582,69 @@ async function sync(){
 }
 async function openShare(){
   const c=cfg||{url:'',key:''};
-  const btns=[['保存して同期','ok','on']];if(cfg)btns.push(['共有をやめる','off','danger']);btns.push(['閉じる','x']);
+  const btns=[['保存して同期','ok','on']];if(cfg)btns.push(['共有をやめる','off','bad']);btns.push(['閉じる','x']);
   const a=await ask({title:'端末間で共有',fields:[['url','Apps Script の URL',c.url,'https://script.google.com/macros/s/…/exec'],['key','合言葉',c.key]],buttons:btns});
-  if(a?.btn==='off'){cfg=null;ls.rm(SKEY);status('');toast('共有をやめました');return}
+  if(a?.btn==='off'){cfg=null;ls.rm(SKEY);status('');note('共有をやめました');return}
   if(a?.btn!=='ok')return;
-  if(!API_RX.test(a.url)){toast('URLは …/exec で終わるものを入れてください');return}
+  if(!API_RX.test(a.url)){note('URLは …/exec で終わるものを入れてください',true);return}
   cfg={url:a.url,key:a.key};ls.set(SKEY,cfg);sync();
 }
 async function openPublish(){
-  if(!cfg){toast('先に「共有設定」でサーバーを設定してください');return}
+  if(!cfg){note('先に「端末間で共有」でサーバーを設定してください',true);return}
   const it=curSave();let st;
-  try{st=await api({action:'publish',room:it.room})}catch(e){toast(e.message==='key'?'合言葉が違います':'サーバーに接続できません（Code.gs を更新しましたか？）');return}
+  try{st=await api({action:'publish',room:it.room})}catch(e){note(e.message==='key'?'合言葉が違います':'サーバーに接続できません',true);return}
   const url=`${location.origin}${location.pathname}?view=${encodeURIComponent(it.room)}&api=${encodeURIComponent(cfg.url)}`;
-  const a=await ask({title:`「${it.name}」を公開`,
-    text:st.pub?'公開中です。このURLを開いた人は誰でも閲覧できます（編集はできません）。編集内容は10秒ほどで閲覧画面に反映されます。':'公開すると、URLを知っている人がこの地図を閲覧できるようになります（編集はできません）。',
-    fields:st.pub?[['u','公開URL',url,'','ro']]:[],
-    buttons:st.pub?[['URLをコピー','cp','on'],['公開をやめる','off','danger'],['閉じる','x']]:[['公開する','on','on'],['閉じる','x']]});
-  if(a?.btn==='cp'){try{await navigator.clipboard.writeText(url);toast('公開URLをコピーしました')}catch(e){toast('コピーできませんでした')}}
-  if(a?.btn==='on'||a?.btn==='off'){
-    try{await sync();await api({action:'publish',room:it.room,on:a.btn==='on'});toast(a.btn==='on'?'公開しました':'公開をやめました');if(a.btn==='on')openPublish()}
-    catch(e){toast('サーバーに接続できません')}
-  }
+  const a=await ask({title:`「${it.name}」を公開`,text:st.pub?'公開中です。URLを開いた人は誰でも閲覧できます（編集はできません）。変更は10秒ほどで反映されます。':'公開すると、URLを知っている人がこの地図を閲覧できます（編集はできません）。',
+    fields:st.pub?[['u','公開URL',url,'','ro']]:[],buttons:st.pub?[['URLをコピー','cp','on'],['公開をやめる','off','bad'],['閉じる','x']]:[['公開する','on','on'],['閉じる','x']]});
+  if(a?.btn==='cp'){try{await navigator.clipboard.writeText(url);note('公開URLをコピーしました')}catch(e){note('コピーできませんでした',true)}}
+  if(a?.btn==='on'||a?.btn==='off'){try{await sync();await api({action:'publish',room:it.room,on:a.btn==='on'});note(a.btn==='on'?'公開しました':'公開をやめました');if(a.btn==='on')openPublish()}catch(e){note('サーバーに接続できません',true)}}
 }
 
 /* ================= 保存データ ================= */
 function switchTo(id){
-  persist();IX.cur=id;ls.set(IKEY,IX);loadState();hist.length=0;rebase();
-  panel.detail=null;mode='view';
-  if(S.view)map.setView(S.view.c,S.view.z);
-  else{const b=S.paths.flatMap(p=>p.pts);if(b.length)fitTo(b)}
-  $('#saveName').textContent=curSave().name;
-  setMode('view');sync();
+  persist();IX.cur=id;ls.set(IKEY,IX);loadState();hist.length=0;fut.length=0;rebase();SEL=null;TOOL={t:null};
+  computeModel();
+  if(S.view)map.setView(S.view.c,S.view.z);else{const b=S.paths.flatMap(p=>p.pts);if(b.length)fitLL(b)}
+  render();sync();
 }
-function addSave(name,room,data){
-  const id=uid();
-  IX.list.push({id,name,room:room||roomOf(name),n:data?.routes?.length||0});
-  if(data)ls.set(DKEY(id),data);
-  switchTo(id);
-}
+function addSave(name,room,data){const id=uid();IX.list.push({id,name,room:room||roomOf(name),n:data?.lines?.length||0});if(data)ls.set(DKEY(id),data);switchTo(id)}
 function openSaves(remote){
   const f=$('#dform'),dlg=$('#dlg');
   const row=x=>`<button type="button" class="sv${x.id===IX.cur?' on':''}" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${x.n||0}路線${cfg?'・共有名 '+esc(x.room):''}</small></button>`;
   const mine=new Set(IX.list.map(x=>x.room)),rem=(remote||[]).filter(r=>!mine.has(r));
   f.innerHTML=`<h2>保存データ</h2><div class="saves">${IX.list.map(row).join('')}</div>`
-    +(remote?`<h2>サーバー上の保存データ</h2><div class="saves">${rem.length?rem.map(r=>`<button type="button" class="sv" data-room="${esc(r)}"><b>${esc(roomLabel(r))}</b><small>共有名 ${esc(r)}・タップで開く</small></button>`).join(''):'<div class="empty">この端末にないデータはありません</div>'}</div>`:'')
-    +`<div class="btns"><button type="button" class="btn on" value="new">新規作成</button><button type="button" class="btn" value="dup">複製</button><button type="button" class="btn" value="ren">名前を変更</button><button type="button" class="btn danger" value="del">削除</button>${cfg?'<button type="button" class="btn" value="remote">サーバーから開く</button>':''}<button type="button" class="btn" value="x">閉じる</button></div>`;
+    +(remote?`<h2>サーバー上の保存データ</h2><div class="saves">${rem.length?rem.map(r=>`<button type="button" class="sv" data-room="${esc(r)}"><b>${esc(roomLabel(r))}</b><small>共有名 ${esc(r)}</small></button>`).join(''):'<p>この端末にないデータはありません</p>'}</div>`:'')
+    +`<div class="btns"><button type="button" class="btn on" value="new">新規作成</button><button type="button" class="btn" value="dup">複製</button><button type="button" class="btn" value="ren">名前を変更</button><button type="button" class="btn bad" value="del">削除</button>${cfg?'<button type="button" class="btn" value="remote">サーバーから開く</button>':''}<button type="button" class="btn" value="x">閉じる</button></div>`;
   dlg.classList.add('show');
   const close=()=>{dlg.classList.remove('show');f.onclick=dlg.onclick=f.onsubmit=null};
-  f.onsubmit=e=>e.preventDefault();
-  dlg.onclick=e=>{if(e.target===dlg)close()};
+  f.onsubmit=e=>e.preventDefault();dlg.onclick=e=>{if(e.target===dlg)close()};
   f.onclick=async e=>{
     const sv=e.target.closest('.sv');
     if(sv){close();if(sv.dataset.room)addSave(roomLabel(sv.dataset.room),sv.dataset.room);else if(sv.dataset.id!==IX.cur)switchTo(sv.dataset.id);return}
-    const b=e.target.closest('button');if(!b)return;
-    const it=curSave();
+    const b=e.target.closest('button');if(!b)return;const it=curSave();
     if(b.value==='x'){close();return}
-    if(b.value==='remote'){
-      b.textContent='読み込み中…';
-      try{const j=await api({action:'list'});openSaves(j.rooms||[])}catch(err){toast(err.message==='key'?'合言葉が違います':'サーバーに接続できません');openSaves()}
-      return;
-    }
+    if(b.value==='remote'){b.textContent='読み込み中…';try{const j=await api({action:'list'});openSaves(j.rooms||[])}catch(err){note('サーバーに接続できません',true);openSaves()}return}
     if(b.value==='new'||b.value==='dup'){
       const dup=b.value==='dup';
       const a=await ask({title:dup?`「${it.name}」を複製`:'新しい保存データ',fields:[['name','名前',dup?it.name+'のコピー':`保存データ${IX.list.length+1}`]],buttons:[[dup?'複製':'作成','ok','on'],['キャンセル','x']]});
       if(a?.btn!=='ok'){openSaves();return}
-      persist();
-      let data=null;if(dup){data=JSON.parse(JSON.stringify(S));data.del={}}
-      addSave(a.name||'無題',null,data);
-      toast(`「${curSave().name}」を開きました`);return;
+      persist();let data=null;if(dup){data=JSON.parse(JSON.stringify(S));data.del={}}
+      addSave(a.name||'無題',null,data);return;
     }
     if(b.value==='ren'){
       const fields=[['name','名前',it.name]];if(cfg)fields.push(['room','共有名（他の端末と同じにすると共有されます）',it.room]);
       const a=await ask({title:'名前を変更',fields,buttons:[['保存','ok','on'],['キャンセル','x']]});
-      if(a?.btn==='ok'){
-        it.name=a.name||it.name;
-        const nr=(a.room||'').replace(RX,'_').slice(0,40);
+      if(a?.btn==='ok'){it.name=a.name||it.name;const nr=(a.room||'').replace(RX,'_').slice(0,40);
         if(nr&&nr!==it.room){it.room=nr;S.del={};const now=Date.now();for(const c of COLS)for(const o of S[c])o.u=now;rebase();persist()}
-        ls.set(IKEY,IX);$('#saveName').textContent=it.name;sync();
-      }
+        ls.set(IKEY,IX);render();sync()}
       openSaves();return;
     }
     if(b.value==='del'){
-      const a=await ask({title:`「${it.name}」を削除しますか？`,buttons:[['削除する','ok','danger'],['キャンセル','x']]});
-      if(a?.btn==='ok'){
-        ls.rm(DKEY(it.id));IX.list=IX.list.filter(x=>x!==it);
+      const a=await ask({title:`「${it.name}」を削除しますか？`,buttons:[['削除する','ok','bad'],['キャンセル','x']]});
+      if(a?.btn==='ok'){ls.rm(DKEY(it.id));IX.list=IX.list.filter(x=>x!==it);
         if(!IX.list.length)IX.list.push({id:uid(),name:'保存データ1',room:roomOf('保存データ1'),n:0});
-        IX.cur=IX.list[0].id;ls.set(IKEY,IX);loadState();hist.length=0;rebase();panel.detail=null;
-        $('#saveName').textContent=curSave().name;setMode('view');sync();
-        toast(cfg?'この端末から削除しました（サーバー上には残ります）':'削除しました');
-      }
+        IX.cur=IX.list[0].id;ls.set(IKEY,IX);loadState();hist.length=0;rebase();SEL=null;computeModel();render();sync();
+        note(cfg?'この端末から削除しました（サーバー上には残ります）':'削除しました')}
       openSaves();
     }
   };
@@ -973,12 +1655,12 @@ $('#saveName').onclick=()=>{if(!VIEW)openSaves()};
 async function pull(first){
   try{
     const j=await api({action:'view',room:VIEW},VAPI);
-    const d=norm(j.data);
+    const d=norm(migrate(j.data||{}));
     if(JSON.stringify(COLS.map(c=>d[c]))!==JSON.stringify(COLS.map(c=>S[c]))){
       for(const c of COLS)S[c]=d[c];
-      if(panel.detail&&!byId('routes',panel.detail)){panel.detail=null;S.active=null}
-      render();
-      if(first)fitTo([...S.paths.flatMap(p=>p.pts),...S.stations.map(s=>[s.lat,s.lng])]);
+      if(SEL&&!byId({line:'lines',group:'groups',stn:'stations',path:'paths'}[SEL.t],SEL.id))SEL=null;
+      computeModel();render();
+      if(first)fitLL([...S.paths.flatMap(p=>p.pts),...S.stations.map(s=>[s.lat,s.lng])]);
     }
     status('公開中・'+hhmm()+' 更新','ok');
   }catch(e){status(e.message==='notpub'?'公開されていません':'接続できません','err')}
@@ -987,34 +1669,25 @@ async function pull(first){
 /* ================= その他 ================= */
 let me;
 $('#gps').onclick=()=>{
-  if(!navigator.geolocation){toast('位置情報が使えません');return}
-  navigator.geolocation.getCurrentPosition(p=>{
-    const ll=[p.coords.latitude,p.coords.longitude];
-    if(me)me.remove();me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
-    map.setView(ll,Math.max(map.getZoom(),16));
-  },()=>toast('現在地を取得できませんでした'),{enableHighAccuracy:true,timeout:10000});
+  if(!navigator.geolocation){note('位置情報が使えません',true);return}
+  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];if(me)me.remove();me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);map.setView(ll,Math.max(map.getZoom(),16))},
+    ()=>note('現在地を取得できませんでした',true),{enableHighAccuracy:true,timeout:10000});
 };
-const root=document.documentElement;
-$('#grab').addEventListener('pointerdown',e=>{
-  const g=e.currentTarget;g.setPointerCapture(e.pointerId);
-  const mv=ev=>{root.style.setProperty('--sheet',Math.max(120,Math.min(innerHeight*.8,innerHeight-ev.clientY))+'px');map.invalidateSize()};
-  g.addEventListener('pointermove',mv);
-  g.addEventListener('pointerup',()=>g.removeEventListener('pointermove',mv),{once:true});
-});
-let tt;function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',2400)}
+function render(){draw();drawOverlay();renderDock();renderTools();$('#saveName').textContent=VIEW?roomLabel(VIEW):curSave().name}
 
 /* ================= 開始 ================= */
+computeModel();
 if(VIEW){
-  $('#saveName').textContent=roomLabel(VIEW);
-  if(!VAPI||!API_RX.test(VAPI)){status('URLが正しくありません','err')}
-  else{status('読み込み中…','wait');pull(true);setInterval(()=>{if(!document.hidden)pull()},10000)}
+  status('読み込み中…');render();
+  if(!VAPI||!API_RX.test(VAPI))status('URLが正しくありません','err');
+  else{pull(true);setInterval(()=>{if(!document.hidden)pull()},10000)}
 }else{
-  $('#saveName').textContent=curSave().name;
+  render();
   setInterval(()=>{if(!document.hidden)sync()},20000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-  status('');sync();
+  sync();
 }
-render();
+setTimeout(()=>map.invalidateSize(),50);
 }
 </script>
 </body>
