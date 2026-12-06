@@ -43,6 +43,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #dock{order:-1;width:var(--dock-w);flex:none;display:flex;flex-direction:column;border-right:1px solid var(--rule);background:var(--bg);z-index:5}
 #mapcol{flex:1;position:relative;overflow:hidden}
 #map{position:absolute;inset:var(--bar-h) 0 0 0;background:#f2f2ef}
+#map.nomap{background:#fbfaf7}
 @media (max-width:600px){
   #app{flex-direction:column}
   #dock{order:2;width:auto;height:var(--dock-h);border-right:0;border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
@@ -87,7 +88,7 @@ body:not(.viewer) #saveName::after{content:" ▾";color:var(--muted);font-weight
     <button class="ib ed" id="redo" aria-label="やり直す"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <select id="base" aria-label="背景地図">
       <option value="pale">地理院 淡色</option><option value="std">地理院 標準</option>
-      <option value="photo">地理院 写真</option><option value="osm">OSM</option>
+      <option value="photo">地理院 写真</option><option value="blank">白地図</option><option value="osm">OSM</option><option value="none">地図なし</option>
     </select>
     <button class="btn ed" id="pubBtn" style="min-height:30px">公開</button>
     <button class="ib" id="gps" aria-label="現在地"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
@@ -566,15 +567,17 @@ const BASES={
   std:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
   pale:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
   photo:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
-  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19})
+  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19}),
+  blank:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/blank/{z}/{x}/{y}.png',{attribution:GSI,minNativeZoom:5,maxNativeZoom:14,maxZoom:20}),
+  none:L.layerGroup()
 };
 const map=L.map('map',{zoomControl:false,tapHold:true,renderer:L.canvas({padding:.5})}).setView(S.view?.c||[35.681,139.767],S.view?.z||13);
 L.control.zoom({position:'bottomright'}).addTo(map);
 L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
 map.attributionControl.addAttribution('道路・線路・駅名 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
 let baseKey=BASES[prefs.base]?prefs.base:'pale';
-BASES[baseKey].addTo(map);$('#base').value=baseKey;
-$('#base').onchange=e=>{map.removeLayer(BASES[baseKey]);baseKey=e.target.value;BASES[baseKey].addTo(map);prefs.base=baseKey;savePrefs()};
+BASES[baseKey].addTo(map);$('#base').value=baseKey;map.getContainer().classList.toggle('nomap',baseKey==='none'||baseKey==='blank');
+$('#base').onchange=e=>{map.removeLayer(BASES[baseKey]);baseKey=e.target.value;BASES[baseKey].addTo(map);map.getContainer().classList.toggle('nomap',baseKey==='none'||baseKey==='blank');prefs.base=baseKey;savePrefs()};
 map.on('moveend',()=>{if(VIEW)return;S.view={c:[map.getCenter().lat,map.getCenter().lng],z:map.getZoom()};persist()});
 map.on('zoomend viewreset',()=>{draw();drawOverlay()});
 const lay=L.layerGroup().addTo(map),ol=L.layerGroup().addTo(map);
