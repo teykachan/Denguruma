@@ -643,6 +643,78 @@ function stepsTo(sp,t){
 }
 const stepsLL=steps=>{const ll=[];for(const st of steps){let q=st.e.ll;if(st.rev)q=q.slice().reverse();for(const p of(ll.length?q.slice(1):q))ll.push(p)}return ll};
 function polyLen(ll){let t=0;for(let i=1;i<ll.length;i++)t+=dist(ll[i-1],ll[i]);return t}
+/* 区間ごとに「列車が1本も走らない曜日」を調べる（ダイヤが1つもない路線は対象外） */
+function missDays(ln){
+  if(!ln.dia||!Object.keys(ln.dia.sets||{}).length)return null;
+  if(ln.type==='bus'){
+    const r=[[]];
+    for(const D of DK){const set=ln.dia.sets[setFor(ln,D)]||{};if(![set.down,set.up].some(T=>T&&parsed(T).trains.length))r[0].push(D)}
+    return r;
+  }
+  const n=ln.stops.length,cnt=ln.loop&&n>2?n:Math.max(0,n-1),names=ln.stops.map(x=>nn(byId('stations',x.s)?.name)),res=[];
+  for(let i=0;i<cnt;i++)res.push([]);
+  for(const D of DK){
+    const set=ln.dia.sets[setFor(ln,D)]||{},Ps=[set.down,set.up].filter(Boolean).map(parsed);
+    for(let i=0;i<cnt;i++){
+      const a=names[i],b=names[(i+1)%n];
+      const ok=Ps.some(P=>{
+        const ia=P.nameIdx.get(a),ib=P.nameIdx.get(b);if(ia==null||ib==null)return false;
+        const lo=Math.min(ia,ib),hi=Math.max(ia,ib);
+        return P.trains.some(tr=>{
+          const st=tr.o?0:tr.first,en=tr.d?P.names.length-1:tr.last;
+          if(st<0||en<0||lo<st||hi>en)return false;
+          return tr.cells[ia].t!=='nv'&&tr.cells[ib].t!=='nv';
+        });
+      });
+      if(!ok)res[i].push(D);
+    }
+  }
+  return res;
+}
+function missLabel(L0){
+  if(!L0||!L0.length)return'';
+  if(L0.length===DK.length)return'運行なし';
+  const WK=['mon','tue','wed','thu','fri'],WE=['sat','sun','hol'],has=k=>L0.includes(k),wk=WK.every(has),we=WE.every(has);
+  const parts=[];if(wk)parts.push('平日');if(we)parts.push('土日祝');
+  for(const k of DK){if(wk&&WK.includes(k))continue;if(we&&WE.includes(k))continue;if(has(k))parts.push(DL[k])}
+  return parts.join('・')+' 運休';
+}
+/* 区間ごとの運行方向：ダイヤの表で上の行から下の行へ走る列車があれば、その向きに運行あり。
+   片方向にしか列車がない区間は 'f'（停車駅の順）か 'b'（逆）、両方向なら '' */
+function legDirs(ln,sids,loop){
+  if(!ln.dia||!Object.keys(ln.dia.sets||{}).length)return null;
+  const n=sids.length,cnt=loop&&n>2?n:Math.max(0,n-1),names=sids.map(id=>nn(byId('stations',id)?.name));
+  const f=new Array(cnt).fill(false),b=new Array(cnt).fill(false);
+  for(const set of Object.values(ln.dia.sets))for(const T of[set.down,set.up]){
+    if(!T)continue;const P=parsed(T);
+    for(let i=0;i<cnt;i++){
+      const ia=P.nameIdx.get(names[i]),ib=P.nameIdx.get(names[(i+1)%n]);
+      if(ia==null||ib==null||ia===ib)continue;
+      const lo=Math.min(ia,ib),hi=Math.max(ia,ib);
+      const ok=P.trains.some(tr=>{const st=tr.o?0:tr.first,en=tr.d?P.names.length-1:tr.last;return st>=0&&en>=0&&lo>=st&&hi<=en&&tr.cells[ia].t!=='nv'&&tr.cells[ib].t!=='nv'});
+      if(ok){if(ia<ib)f[i]=true;else b[i]=true}
+    }
+  }
+  return f.map((x,i)=>x&&!b[i]?'f':b[i]&&!x?'b':'');
+}
+/* 線（ピクセル座標の点列）の中ほどに矢印 */
+function arrowOn(px,sign,color,w,op){
+  if(px.length<2)return;
+  let tot=0;const seg=[];for(let i=1;i<px.length;i++){const l=px[i].distanceTo(px[i-1]);seg.push(l);tot+=l}
+  const sz=Math.max(6.5,w*1.7);if(tot<sz*4)return;
+  let half=tot/2,i=0;while(i<seg.length-1&&half>seg[i]){half-=seg[i];i++}
+  const a=px[i],b=px[i+1],l=seg[i]||1,t={x:(b.x-a.x)/l*sign,y:(b.y-a.y)/l*sign},n={x:-t.y,y:t.x};
+  const m={x:a.x+(b.x-a.x)*(half/l),y:a.y+(b.y-a.y)*(half/l)};
+  const P=[L.point(m.x+t.x*sz,m.y+t.y*sz),L.point(m.x-t.x*sz*.7+n.x*sz*.85,m.y-t.y*sz*.7+n.y*sz*.85),L.point(m.x-t.x*sz*.7-n.x*sz*.85,m.y-t.y*sz*.7-n.y*sz*.85)];
+  L.polygon(P.map(tl),{color:'#fff',weight:1.5,fillColor:color,fillOpacity:op,opacity:op,interactive:false}).addTo(lay);
+}
+/* 区間の線種：手動の指定 → 運休の曜日があれば自動で破線 → 路線の基本の線種 */
+function effSty(ln,i){
+  if(ln.sty[i])return ln.sty[i];
+  const m=ROUTE.get(ln.id)?.miss;
+  if(ln.autoDash!==false&&m&&ln.style==='solid'){const L0=ln.type==='bus'?m[0]:m[i];if(L0&&L0.length)return'dash'}
+  return ln.style;
+}
 function computeModel(){
   NET=buildNet();ROUTE=new Map();STLINES=new Map();
   const cache=new Map(),sp=k=>{let r=cache.get(k);if(!r){r=spFrom(k);cache.set(k,r)}return r};
@@ -658,7 +730,7 @@ function computeModel(){
         if(!steps){legs.push(null);broken=true;continue}
         const l=steps.reduce((t,s)=>t+s.e.len,0);len+=l;legs.push({steps,ll:stepsLL(steps),len:l});
       }
-      ROUTE.set(ln.id,{legs,len,broken,ks});
+      ROUTE.set(ln.id,{legs,len,broken,ks,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop)});
       for(const x of ln.stops)addSt(x.s,ln.id);
     }else if(ln.type==='bus'){
       const poly=[];for(const g of ln.geom||[])for(const p of(poly.length?g.slice(1):g))poly.push(p);
@@ -673,7 +745,7 @@ function computeModel(){
       }
       stops.sort((x,y)=>x.a-y.a);
       for(const st of stops)if((ln.st[st.sid]||{}).s!==0)addSt(st.sid,ln.id);
-      ROUTE.set(ln.id,{poly,len:polyLen(poly),stops});
+      ROUTE.set(ln.id,{poly,len:polyLen(poly),stops,miss:missDays(ln),dirs:legDirs(ln,stops.map(x=>x.sid),false)});
     }else{
       const ids=ln.stops.map(x=>x.s),legs=[];let len=0;
       const cnt=ln.loop&&ids.length>2?ids.length:Math.max(0,ids.length-1);
@@ -685,7 +757,7 @@ function computeModel(){
         const l=polyLen(ll);len+=l;legs.push({ll,len:l});
       }
       for(const x of ln.stops)addSt(x.s,ln.id);
-      ROUTE.set(ln.id,{legs,len});
+      ROUTE.set(ln.id,{legs,len,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop)});
     }
   }
 }
@@ -728,10 +800,10 @@ function draw(){
           if(a&&b&&!VIEW)L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:'#d64545',weight:2,dashArray:'4 6',interactive:false}).addTo(lay);return}
         if(!lg.steps.length)return;
         const px=[];for(const st of lg.steps){const P=ep(st.e);let q=offsetPts(P.px,P.nrm,offOf(st.e.id,ln));if(st.rev)q=q.slice().reverse();for(const p of(px.length?q.slice(1):q))px.push(p)}
-        items.push({ln,px,st:ln.sty[i]||ln.style,leg:i});
+        items.push({ln,px,st:effSty(ln,i),leg:i});
       });
-    }else if(ln.type==='bus'){if(R0.poly.length>1)items.push({ln,px:R0.poly.map(p=>lpx(p)),st:ln.style,leg:-1})}
-    else R0.legs.forEach((lg,i)=>{if(lg)items.push({ln,px:lg.ll.map(p=>lpx(p)),st:ln.sty[i]||ln.style,leg:i})});
+    }else if(ln.type==='bus'){if(R0.poly.length>1)items.push({ln,px:R0.poly.map(p=>lpx(p)),st:effSty(ln,-1),leg:-1})}
+    else R0.legs.forEach((lg,i)=>{if(lg)items.push({ln,px:lg.ll.map(p=>lpx(p)),st:effSty(ln,i),leg:i})});
   }
   for(const it of items){if(anyFocus&&!focused(it.ln))continue;if(it.ln.op<.99)continue;
     L.polyline(it.px.map(tl),{color:CASING,weight:wOf(it.ln)+3,opacity:.9,interactive:false}).addTo(lay)}
@@ -741,6 +813,21 @@ function draw(){
     L.polyline(ll,{color:col,weight:w,opacity:op,dashArray:dashOf(it.st,w),lineCap:it.st==='dash'?'butt':'round',lineJoin:'round',interactive:false}).addTo(lay);
     if(ln.type==='ropeway'&&!m)L.polyline(ll,{color:col,weight:w+8,opacity:op,dashArray:'2 14',lineCap:'butt',interactive:false}).addTo(lay);
     HIT.push({t:'line',id:ln.id,px:it.px,w,leg:it.leg});
+  }
+  /* 片方向だけ運行する区間に矢印 */
+  for(const it of items){
+    const ln=it.ln,R0=ROUTE.get(ln.id),D=R0?.dirs;if(!D)continue;
+    const m=anyFocus&&!focused(ln),w=m?Math.max(1.2,wOf(ln)*.45):wOf(ln),col=m?mix(ln.color,'#ffffff',.5):ln.color,op=(m&&faint?.35:1);
+    if(ln.type==='bus'){
+      const ll=R0.poly,cum=[0];for(let j=1;j<ll.length;j++)cum.push(cum[j-1]+dist(ll[j-1],ll[j]));
+      R0.stops.forEach((st,k)=>{
+        const d=D[k];if(!d||k>=R0.stops.length-1)return;
+        const a1=st.a,a2=R0.stops[k+1].a,pts=[];
+        const at=a=>{let j=0;while(j<cum.length-2&&cum[j+1]<a)j++;const t=(a-cum[j])/((cum[j+1]-cum[j])||1),p=ll[j],q=ll[j+1];return lpx([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])};
+        pts.push(at(a1));for(let j=0;j<ll.length;j++)if(cum[j]>a1&&cum[j]<a2)pts.push(it.px[j]);pts.push(at(a2));
+        arrowOn(pts,d==='f'?1:-1,col,w,op);
+      });
+    }else if(it.leg>=0&&D[it.leg])arrowOn(it.px,D[it.leg]==='f'?1:-1,col,w,op);
   }
 
   /* バス停（経路上の小さな輪、端は四角） */
@@ -1773,7 +1860,7 @@ function lineInsp(ln){
   const R0=ROUTE.get(ln.id),ed=TOOL.t==='stops'&&TOOL.line===ln.id,trk=TRACKT.has(ln.type),g=ln.g&&byId('groups',ln.g);
   let h=`<div class="ititle">${bullet(ln,true)}<b>${esc(ln.name)}</b><span class="sp"></span>${locBtn}${closeBtn}</div>`;
   if(g)h+=`<div class="row muted" style="font-size:12px">グループ <span data-act="opengroup" style="cursor:pointer">${pill(g)}</span></div>`;
-  h+=`<div class="muted" style="font-size:12px">${TYPES[ln.type]}・${stopCount(ln)}${ln.type==='ferry'?'港':'駅'}・${lineKm(ln)} km${ln.loop?'・環状':''}${R0?.broken?' <span class="bad">経路がつながっていない区間があります</span>':''}</div>`;
+  h+=`<div class="muted" style="font-size:12px">${TYPES[ln.type]}・${stopCount(ln)}${ln.type==='ferry'?'港':'駅'}・${lineKm(ln)} km${ln.loop?'・環状':''}${R0?.broken?' <span class="bad">経路がつながっていない区間があります</span>':''}${ln.type==='bus'&&R0?.miss&&missLabel(R0.miss[0])?'・'+missLabel(R0.miss[0]):''}</div>`;
   if(!VIEW){
     h+=`<div class="row">`+(ln.type==='bus'?`<button class="btn" data-act="busedit">経路を編集</button>`:`<button class="btn${ed?' on':''}" data-act="stops">${ed?'編集を終える':ln.type==='ferry'?'港を編集':'停車駅を編集'}<span class="key">S</span></button>`)+`<button class="btn" data-act="copy">複製</button><button class="btn bad" data-act="delline">削除</button></div>`;
     const cat=trk?Object.fromEntries(Object.entries(TYPES).filter(([k])=>TRACKT.has(k))):{[ln.type]:TYPES[ln.type]};
@@ -1787,6 +1874,7 @@ function lineInsp(ln){
       <label class="f">線の太さ ${ln.w}px<input type="range" min="2" max="14" step="1" data-f="w" value="${ln.w}"></label>
       <label class="f">不透明度 ${Math.round(ln.op*100)}%<input type="range" min="0.1" max="1" step="0.05" data-f="op" value="${ln.op}"></label>
       <label class="f">グループ<select data-f="g">${groupOpts(ln.g)}<option value="__new">＋ 新しいグループ</option></select></label>
+      <label class="ck"><input type="checkbox" data-f="autoDash"${ln.autoDash!==false?' checked':''}> 運行しない曜日がある区間を自動で破線にする</label>
       ${ln.type!=='bus'?`<label class="ck"><input type="checkbox" data-f="loop"${ln.loop?' checked':''}${ln.stops.length<3?' disabled':''}> 環状（最後の駅から最初の駅へ戻る）</label>`:''}
     </details>`;
   }
@@ -1816,8 +1904,9 @@ function stopsList(ln,ed){
     h+='</div>';
     const nx=rows[k+1];
     if(nx&&ln.type!=='bus'){
-      const leg=Math.min(r.i,nx.i),lg=R0.legs?.[leg],st=ln.sty[leg]||ln.style;
-      h+=`<div class="stretch" data-leg="${leg}" style="--c:${esc(c)};--st:${{solid:'solid',dash:'dashed',dot:'dotted'}[st]}"><span class="rail${lg?'':' gap'}"></span>${VIEW?'':`<button data-act="sty">${STYLES[st]}</button>`}${lg?'':'<span class="bad" style="font-size:11px">経路なし</span>'}</div>`;
+      const leg=Math.min(r.i,nx.i),lg=R0.legs?.[leg],st=effSty(ln,leg),ml=missLabel(R0.miss?.[leg]);
+      const lab=STYLES[st]+(!ln.sty[leg]&&ml&&ln.autoDash!==false&&ln.style==='solid'?'（自動）':'');
+      h+=`<div class="stretch" data-leg="${leg}" style="--c:${esc(c)};--st:${{solid:'solid',dash:'dashed',dot:'dotted'}[st]}"><span class="rail${lg?'':' gap'}"></span>${VIEW?'':`<button data-act="sty">${lab}</button>`}${ml?`<span class="muted" style="font-size:11px">${ml}</span>`:''}${R0.dirs?.[leg]?`<span class="muted" style="font-size:11px">片道 ${(()=>{const fs=byId('stations',ln.stops[leg]?.s)?.name||'',ts=byId('stations',ln.stops[(leg+1)%ln.stops.length]?.s)?.name||'';return esc(R0.dirs[leg]==='f'?fs+'→'+ts:ts+'→'+fs)})()}</span>`:''}${lg?'':'<span class="bad" style="font-size:11px">経路なし</span>'}</div>`;
     }else if(nx)h+=`<div class="stretch" style="--c:${esc(c)};--st:solid"><span class="rail"></span></div>`;
   });
   return h+'</div>';
@@ -1909,7 +1998,7 @@ function act(k,el){
     case'rmstop':{const sid=el.closest('[data-sid]').dataset.sid;snap();ln.stops=ln.stops.filter(x=>x.s!==sid);if(ln.stops.length<3)ln.loop=false;commit();break}
     case'way':{TOOL.line=TOOL.line||ln.id;cycleWay(el.closest('[data-sid]').dataset.sid);break}
     case'pass':{const sid=el.closest('[data-sid]').dataset.sid;snap();if((ln.st[sid]||{}).s===0)delete ln.st[sid];else ln.st[sid]={s:0};commit();break}
-    case'sty':{const leg=+el.closest('[data-leg]').dataset.leg,cur=ln.sty[leg]||ln.style,ks=Object.keys(STYLES),nx=ks[(ks.indexOf(cur)+1)%ks.length];snap();if(nx===ln.style)delete ln.sty[leg];else ln.sty[leg]=nx;commit();break}
+    case'sty':{const leg=+el.closest('[data-leg]').dataset.leg,ks=[null,'solid','dash','dot'],cur=ln.sty[leg]||null,nx=ks[(ks.indexOf(cur)+1)%ks.length];snap();if(!nx)delete ln.sty[leg];else ln.sty[leg]=nx;commit();break}
     case'ungroup':{const g=byId('groups',SEL.id);snap();for(const x of S.groups)if(x.parent===g.id)x.parent=g.parent;for(const l of S.lines)if(l.g===g.id)l.g=g.parent;S.groups=S.groups.filter(x=>x!==g);SEL=null;commit();break}
     case'overlay':{const s=byId('stations',SEL.id);snap();const o={id:uid(),name:s.name+'（2）',lat:s.lat,lng:s.lng,kind:s.kind,ic:s.ic,join:true};S.stations.push(o);SEL={t:'stn',id:o.id};commit();note('同じ位置に駅を重ねて置きました');break}
     case'delstn':snap();removeStation(SEL.id);SEL=null;commit();break;
@@ -1928,7 +2017,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.f){const ln=byId('lines',SEL?.id);if(!ln)return;const f=t.dataset.f;
     if(f==='g'&&t.value==='__new'){snap();const g={id:uid(),name:'グループ'+(S.groups.length+1),parent:ln.g||null,color:''};S.groups.push(g);ln.g=g.id;commit();return}
     snap();
-    if(f==='w'||f==='op')ln[f]=+t.value;else if(f==='loop')ln.loop=t.checked;else if(f==='g')ln.g=t.value||null;
+    if(f==='w'||f==='op')ln[f]=+t.value;else if(f==='loop')ln.loop=t.checked;else if(f==='autoDash')ln.autoDash=t.checked;else if(f==='g')ln.g=t.value||null;
     else if(f==='name')ln.name=t.value.trim()||ln.name;else ln[f]=t.value.trim();
     if(f==='type'&&ln.type==='ropeway'&&ln.style==='solid'){}
     commit();
