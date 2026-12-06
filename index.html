@@ -236,6 +236,7 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 .pastebox{min-height:90px;border:2px dashed var(--rule);padding:10px;color:var(--muted);font-size:14px;overflow:auto;max-height:30vh;outline:none}
 .pastebox:empty::before{content:"ここをタップ（クリック）して貼り付け";color:var(--muted)}
 .pastebox:focus{border-color:var(--accent)}
+.dnote{font-size:12px;margin:2px 0 4px}
 </style>
 <div id="ttv" hidden><div class="ttvh"><b id="ttvt"></b><span class="sp"></span><button class="ib" data-act="ttvclose" aria-label="閉じる"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="ttvb"></div></div>
 <div id="dlg"><form id="dform"></form></div>
@@ -903,9 +904,9 @@ function draw(){
     if(s.kind==='port')L.circleMarker(tl(A),{radius:r*.45,stroke:false,fillColor:blk?'#fff':'#2b6c9a',fillOpacity:1,interactive:false}).addTo(lay);
     for(const e of E){
       if(!e.w)continue;
-      const d=e.w==='b'?{x:-e.dir.x,y:-e.dir.y}:e.dir,px={x:-d.y,y:d.x},P=e.pt,sz=Math.max(3.5,r*.85);
-      L.polygon([L.point(P.x+d.x*sz,P.y+d.y*sz),L.point(P.x-d.x*sz*.6+px.x*sz*.7,P.y-d.y*sz*.6+px.y*sz*.7),L.point(P.x-d.x*sz*.6-px.x*sz*.7,P.y-d.y*sz*.6-px.y*sz*.7)].map(tl),
-        {stroke:false,fillColor:blk?'#fff':e.ln.color,fillOpacity:1,interactive:false}).addTo(lay);
+      const d=e.w==='b'?{x:-e.dir.x,y:-e.dir.y}:e.dir,px={x:-d.y,y:d.x},P=e.pt,sz=Math.max(6,r*1.35);
+      L.polygon([L.point(P.x+d.x*sz,P.y+d.y*sz),L.point(P.x-d.x*sz*.55+px.x*sz*.8,P.y-d.y*sz*.55+px.y*sz*.8),L.point(P.x-d.x*sz*.55-px.x*sz*.8,P.y-d.y*sz*.55-px.y*sz*.8)].map(tl),
+        {color:'#fff',weight:1.6,fillColor:e.ln.color,fillOpacity:1,interactive:false}).addTo(lay);
     }
     HIT.push({t:'stn',id:s.id,A,B,r:r+2});
     if(z>=12||(TOOL.t==='stops'&&z>=10)){
@@ -998,7 +999,7 @@ function renderNotes(){
   if(TOOL.t==='ferry')d=`${TOOL.edit?'航路を編集':'新しいフェリー航路'}：${TOOL.stops.length}港 <button class="btn" data-n="cancel">キャンセル</button><button class="btn on" data-n="finish">${TOOL.edit?'保存':'路線にする'}</button>`;
   if(TOOL.t==='stops'){const ln=byId('lines',TOOL.line);d=`停車駅を編集中：${esc(ln?.name)} ${ln?.stops.length||0}駅 <button class="btn on" data-n="done">完了</button>`}
   let h=d?`<div class="desc"><span class="sq"></span><span>${d}</span>${cross}</div>`:'';
-  if(TOOL.t==='stops')h+=`<div class="msg muted">${lastPtr==='touch'?'丸をタップで追加・削除、長押しで片方向':'丸をクリックで追加・削除、右クリックで片方向'}</div>`;
+  if(TOOL.t==='stops')h+=`<div class="msg muted">${lastPtr==='touch'?'丸をタップで追加・削除（止まる向きは一覧のボタンでも設定できます）':'丸をクリックで追加・削除、右クリックで片方向'}</div>`;
   if(msgText)h+=`<div class="msg${msgBad?' bad':''}">${esc(msgText)}</div>`;
   n.innerHTML=h;n.hidden=!h;
 }
@@ -1260,10 +1261,17 @@ function toggleStop(sid){
   }
   snap();ln.stops.splice(pos,0,{s:sid,w:''});commit();
 }
-function cycleWay(sid){
-  const ln=byId('lines',TOOL.line||SEL?.id),x=ln?.stops.find(o=>o.s===sid);if(!x)return;
+/* 片方向停車の表示名。f＝停車駅の並び順に進む向き、b＝その逆 */
+function wayLabel(ln,sid,w){
+  if(!w)return'両方向';
+  const n=ln.stops.length,i=ln.stops.findIndex(x=>x.s===sid),nm=k=>byId('stations',ln.stops[(k+n)%n]?.s)?.name||'';
+  if(ln.loop)return`${nm(w==='f'?i+1:i-1)}方面のみ`;
+  return`${w==='f'?nm(n-1):nm(0)}方面のみ`;
+}
+function cycleWay(sid,lid){
+  const ln=byId('lines',lid||TOOL.line||SEL?.id),x=ln?.stops.find(o=>o.s===sid);if(!x)return;
   snap();x.w=x.w===''?'f':x.w==='f'?'b':'';commit();
-  note(x.w?`${byId('stations',sid)?.name}：${x.w==='f'?'行き':'帰り'}だけ停車`:'両方向に停車');
+  note(`${byId('stations',sid)?.name}：${x.w?wayLabel(ln,sid,x.w)+'停車':'両方向に停車'}`);
 }
 
 /* ---- バス路線ツール ---- */
@@ -1539,13 +1547,29 @@ function gridFromTSV(t){
   if(cell!==''||row.length){row.push(cell);rows.push(row)}
   return{G:rows,ST:null};
 }
-function makeTable(G,ST,head,foot){
+/* ダイヤの日付：yyyy/mm/dd に整える（2026-1-5、2026年1月5日 なども受け付ける）。不正なら '' */
+function dateNorm(v){
+  const m=String(v||'').normalize('NFKC').trim().match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/);if(!m)return'';
+  const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return'';
+  return`${y}/${String(mo).padStart(2,'0')}/${String(d).padStart(2,'0')}`;
+}
+const todayStr=()=>{const d=new Date();return`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`};
+/* 複数のダイヤから作った表：いちばん古い日付を表示（日付のないダイヤが混ざっていれば注記） */
+function datesNote(tables){
+  const L0=[...new Set(tables)],ds=L0.map(T=>T.date).filter(Boolean).sort();
+  if(!L0.length)return'';
+  const miss=L0.length-ds.length;
+  if(!ds.length)return'<p class="muted dnote">ダイヤの日付：未入力</p>';
+  return`<p class="muted dnote">ダイヤの日付：${esc(ds[0])} 現在${L0.length>1?`（${L0.length}件のうち最も古いもの${miss?`・日付のないもの${miss}件を除く`:''}）`:''}</p>`;
+}
+function makeTable(G,ST,head,foot,date){
   let R=G.length;while(R>0&&(G[R-1]||[]).length<=1&&!String((G[R-1]||[])[0]??'').trim())R--;
   let W=0;for(let r=0;r<R;r++)for(let c=0;c<(G[r]||[]).length;c++)if(String(G[r][c]??'').trim())W=Math.max(W,c+1);
   const g=[],S=[],idx=new Map(),s={};
   for(let r=0;r<R;r++){g.push([]);for(let c=0;c<W;c++){g[r].push(String((G[r]||[])[c]??'').trim());
     const st=ST&&ST[r]&&ST[r][c];if(st&&(st.c||st.b||st.bg)){const k=JSON.stringify(st);let i=idx.get(k);if(i==null){i=S.length;S.push(st);idx.set(k,i)}s[r+','+c]=i}}}
-  return{g,S,s,head:!!head,foot:!!foot,tr:{}};
+  return{g,S,s,head:!!head,foot:!!foot,tr:{},date:dateNorm(date)};
 }
 function normDia(d){
   const out={mode:DMODES[d?.mode]?d.mode:'all',sets:{}};
@@ -1554,7 +1578,7 @@ function normDia(d){
     for(const dir of['down','up']){const T=set[dir];if(T&&Array.isArray(T.g))o[dir]={
       g:T.g.filter(Array.isArray).map(r=>r.map(x=>String(x??''))),
       S:(Array.isArray(T.S)?T.S:[]).map(x=>({c:okc(x?.c),b:!!x?.b,bg:okc(x?.bg)})),
-      s:T.s&&typeof T.s==='object'?T.s:{},head:T.head!==false,foot:T.foot!==false,
+      s:T.s&&typeof T.s==='object'?T.s:{},head:T.head!==false,foot:T.foot!==false,date:dateNorm(T.date),
       tr:Object.fromEntries(Object.entries(T.tr||{}).map(([c,v])=>[c,{k:String(v?.k||''),c:okc(v?.c),b:v?.b===true?true:v?.b===false?false:undefined,bg:okc(v?.bg),n:String(v?.n||'')}]))}}
     if(o.down||o.up)out.sets[k]=o;
   }
@@ -1625,7 +1649,7 @@ function sectionHTML(pid,D,fwd){
     h+='</tr>';
   });
   h+='<tr class="ft"><td class="nm">行先</td>'+cols.map(c=>`<td class="v"><span class="vt">${esc(c.tr.dest)}</span></td>`).join('')+'</tr>';
-  return h+'</table>';
+  return datesNote(cols.map(c=>c.T))+h+'</table>';
 }
 /* 駅の時刻表 */
 function abbrOf(name){const s=S.stations.find(x=>nn(x.name)===nn(name));return(s&&s.abbr)||[...String(name||'').normalize('NFKC')][0]||''}
@@ -1659,7 +1683,7 @@ function stationTTHTML(s,D,sel){
   h+='</table>';
   h+=`<p class="muted" style="font-size:12px;margin:6px 0 0">行先：${[...legend.keys()].map(esc).join('　')}</p>`;
   if(kinds.size)h+=`<p style="font-size:12px;margin:2px 0 0">${[...kinds].map(([k,c])=>`<span style="${c}">${esc(k)}</span>`).join('　')}</p>`;
-  return h;
+  return datesNote(deps.map(d=>d.T))+h;
 }
 
 /* ---- パネル（詳細と拡大表示で共通） ---- */
@@ -1673,9 +1697,9 @@ function diaPanel(kind,id,big){
     if(tabs.length>1)h+=`<span class="seg">${tabs.map(([k,l])=>`<button class="btn${key===k?' on':''}" data-tt="dkey" data-v="${k}">${l}</button>`).join('')}</span>`;
     if(!big)h+=`<button class="btn" data-tt="exp">拡大</button>`;
     h+='</div>';
-    if(T){const P=parsed(T);h+=`<div class="muted" style="font-size:12px">${KEYLABEL[key]}・${DIRL[ttUI.dir]}　${P.trains.length}本${VIEW?'':'　列をタップで種別・色・備考'}</div><div class="diabox${big?' big':''}">${lineGridHTML(ln,T)}</div>`}
+    if(T){const P=parsed(T);h+=`<div class="muted" style="font-size:12px">${KEYLABEL[key]}・${DIRL[ttUI.dir]}　${P.trains.length}本　${T.date?esc(T.date)+' 現在':'日付：未入力'}${VIEW?'':'　列をタップで種別・色・備考'}</div><div class="diabox${big?' big':''}">${lineGridHTML(ln,T)}</div>`}
     else h+=`<p class="muted">${KEYLABEL[key]}・${DIRL[ttUI.dir]}のダイヤはまだありません</p>`;
-    if(!VIEW)h+=`<div class="row"><label class="f" style="margin:0;display:flex;align-items:center;gap:6px">曜日の区分<select data-tt="mode">${Object.entries(DMODES).map(([k,v])=>`<option value="${k}"${ln.dia.mode===k?' selected':''}>${v}</option>`).join('')}</select></label><button class="btn on" data-tt="paste">${T?'貼り直す':'Excelから貼り付け'}</button>${T?'<button class="btn bad" data-tt="del">削除</button>':''}</div>`;
+    if(!VIEW)h+=`<div class="row"><label class="f" style="margin:0;display:flex;align-items:center;gap:6px">曜日の区分<select data-tt="mode">${Object.entries(DMODES).map(([k,v])=>`<option value="${k}"${ln.dia.mode===k?' selected':''}>${v}</option>`).join('')}</select></label>${T?`<label class="f" style="margin:0;display:flex;align-items:center;gap:6px">ダイヤの日付<input type="text" data-tt="date" value="${esc(T.date||'')}" placeholder="yyyy/mm/dd" inputmode="numeric" style="width:8.5em"></label>`:''}<button class="btn on" data-tt="paste">${T?'貼り直す':'Excelから貼り付け'}</button>${T?'<button class="btn bad" data-tt="del">削除</button>':''}</div>`;
   }else if(kind==='section'){
     const st=pathStations(id),a=st[0]?.name||'',b=st[st.length-1]?.name||'';
     h+=`<span class="seg"><button class="btn${ttUI.sdir==='f'?' on':''}" data-tt="sdir" data-v="f">${esc(b)} 方面</button><button class="btn${ttUI.sdir==='b'?' on':''}" data-tt="sdir" data-v="b">${esc(a)} 方面</button></span>${daySelect()}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
@@ -1708,6 +1732,7 @@ function pasteDia(ln){
   <div class="pastebox" id="pbox" contenteditable="true" aria-label="ここに貼り付け"></div>
   <label class="ck" style="color:var(--text)"><input type="checkbox" id="phd" checked> 1・2行目は直通元（駅名・発車時刻）</label>
   <label class="ck" style="color:var(--text)"><input type="checkbox" id="pft" checked> 最後の2行は直通先（到着時刻・駅名）</label>
+  <label>ダイヤの日付（yyyy/mm/dd）<input type="text" id="pdate" value="${esc(ln.dia.sets[key]?.[dir]?.date||todayStr())}" placeholder="yyyy/mm/dd" inputmode="numeric"></label>
   <div id="pprev" class="muted" style="font-size:13px"></div>
   <div class="btns"><button type="button" class="btn on" value="ok" disabled>保存</button><button type="button" class="btn" value="x">キャンセル</button></div>`;
   dlg.classList.add('show');
@@ -1734,9 +1759,10 @@ function pasteDia(ln){
     const b=e.target.closest('button');if(!b)return;
     if(b.value==='x'){close();return}
     if(b.value==='ok'&&grid){
-      const T=makeTable(grid.G,grid.ST,$('#phd').checked,$('#pft').checked);
+      const dv=$('#pdate').value;if(dv.trim()&&!dateNorm(dv)){note('日付は yyyy/mm/dd の形で入力してください（例：2026/12/07）',true);$('#pdate').focus();return}
+      const T=makeTable(grid.G,grid.ST,$('#phd').checked,$('#pft').checked,dv);
       snap();ln.dia.sets[key]=ln.dia.sets[key]||{};ln.dia.sets[key][dir]=T;close();commit();
-      note(`${KEYLABEL[key]}・${DIRL[dir]}のダイヤを保存しました（${parseTable(T).trains.length}本）`);
+      note(`${KEYLABEL[key]}・${DIRL[dir]}のダイヤを保存しました（${parseTable(T).trains.length}本${T.date?'・'+T.date+' 現在':''}）`);
     }
   };
   setTimeout(()=>box.focus(),30);
@@ -1782,6 +1808,11 @@ function ttControl(el,val){
   else if(k==='paste'){pasteDia(byId('lines',id));return}
   else if(k==='del'){const ln=byId('lines',id),key=setFor(ln,ttUI.D);snap();if(ln.dia.sets[key]){delete ln.dia.sets[key][ttUI.dir];if(!ln.dia.sets[key].down&&!ln.dia.sets[key].up)delete ln.dia.sets[key]}commit();return}
   else if(k==='mode'){const ln=byId('lines',id);snap();ln.dia.mode=val;commit();return}
+  else if(k==='date'){
+    const ln=byId('lines',id),T=ln?.dia.sets[setFor(ln,ttUI.D)]?.[ttUI.dir];if(!T)return;
+    const d=dateNorm(val);if(val.trim()&&!d){note('日付は yyyy/mm/dd の形で入力してください（例：2026/12/07）',true);el.value=T.date||'';return}
+    snap();T.date=d;commit();note(d?`ダイヤの日付を ${d} にしました`:'ダイヤの日付を消しました');return;
+  }
   rerenderTT();
 }
 
@@ -1794,7 +1825,7 @@ function nextName(base){const used=new Set(S.lines.map(l=>l.name));let i=1;while
 function nextColour(){const used=S.lines.map(l=>l.color);let best=PALETTE[0],bd=-1;PALETTE.forEach((c,i)=>{const d=used.length?Math.min(...used.map(u=>cdist(c,u)))*(i<6?1.3:1):999-i;if(d>bd){bd=d;best=c}});return best}
 const lineKm=ln=>((ROUTE.get(ln.id)?.len||0)/1000).toFixed(1);
 const stopCount=ln=>ln.type==='bus'?(ROUTE.get(ln.id)?.stops||[]).filter(x=>(ln.st[x.sid]||{}).s!==0).length:ln.stops.length;
-function select(sel){SEL=sel;if(sel?.t==='line'&&tab!=='lines'&&tab!=='build')tab='lines';render()}
+function select(sel){if(sel?.t==='stn'&&!(SEL?.t==='stn'&&SEL.id===sel.id))ttUI.st='all';SEL=sel;if(sel?.t==='line'&&tab!=='lines'&&tab!=='build')tab='lines';render()}
 
 const TABS=VIEW?[['lines','路線','lines'],['stations','駅','stations']]:[['build','建設','build'],['lines','路線','lines'],['stations','駅','stations'],['settings','設定','settings']];
 function renderDock(){
@@ -1907,9 +1938,10 @@ function stopsList(ln,ed){
     const s=byId('stations',r.sid);if(!s)return;
     const xf=[...(STLINES.get(r.sid)||[]),...complexOf(s).flatMap(o=>[...(STLINES.get(o.id)||[])])].filter((id,j,a)=>id!==ln.id&&a.indexOf(id)===j).map(id=>byId('lines',id)).filter(Boolean);
     const cls=['srow',k===0&&!ln.loop?'first':'',k===rows.length-1&&!ln.loop?'last':'',r.pass?'pass':''].join(' ');
-    h+=`<div class="${cls}" data-sid="${esc(r.sid)}" style="--c:${esc(c)}"><span class="rail"><i class="${r.w?'half':''}"></i></span><span class="nm" data-act="gostn">${esc(s.name)}${r.w?` <span class="muted" style="font-size:11px">${r.w==='f'?'行きのみ':'帰りのみ'}</span>`:''}</span><span class="xf">${xf.slice(0,3).map(l=>bullet(l)).join('')}${xf.length>3?'<span class="muted">+</span>':''}</span>`;
+    h+=`<div class="${cls}" data-sid="${esc(r.sid)}" style="--c:${esc(c)}"><span class="rail"><i class="${r.w?'half':''}"></i></span><span class="nm" data-act="gostn">${esc(s.name)}${r.w&&(VIEW||!TRACKT.has(ln.type))?` <span class="muted" style="font-size:11px">${esc(wayLabel(ln,r.sid,r.w))}</span>`:''}</span><span class="xf">${xf.slice(0,3).map(l=>bullet(l)).join('')}${xf.length>3?'<span class="muted">+</span>':''}</span>`;
     if(!VIEW&&ln.type==='bus')h+=`<button class="sb${r.pass?'':' on'}" data-act="pass">${r.pass?'通過':'停車'}</button>`;
-    if(ed)h+=`<button class="sb" data-act="way" title="片方向の停車">${r.w==='f'?'行き':r.w==='b'?'帰り':'両方向'}</button><button class="x" data-act="rmstop" aria-label="停車駅から外す">×</button>`;
+    if(!VIEW&&TRACKT.has(ln.type))h+=`<button class="sb${r.w?' on':''}" data-act="way" title="止まる向き（タップで切り替え）">${r.w?(r.w==='f'?'▼ ':'▲ ')+esc(wayLabel(ln,r.sid,r.w)):'両方向'}</button>`;
+    if(ed)h+=`<button class="x" data-act="rmstop" aria-label="停車駅から外す">×</button>`;
     h+='</div>';
     const nx=rows[k+1];
     if(nx&&ln.type!=='bus'){
@@ -1943,7 +1975,7 @@ function stationInsp(s){
     <label class="f">アイコン<select data-s="ic">${[['w','○ 白丸'],['b','● 黒丸'],['sw','□ 白四角'],['sb','■ 黒四角']].map(([v,t])=>`<option value="${v}"${s.ic===v?' selected':''}>${t}</option>`).join('')}</select></label></div>
     <label class="ck"><input type="checkbox" data-s="join"${s.join?' checked':''}> 100m以内の駅と乗換の帯でつなぐ</label>
     <label class="f">時刻表での略称<input type="text" data-s="abbr" value="${esc(s.abbr)}" placeholder="${esc([...s.name][0]||'')}" maxlength="3"></label>`;
-  h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(l.stops.find(x=>x.s===s.id)||{}).w?'<span class="meta">片方向</span>':''}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
+  h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(w=>w?`<span class="meta">${esc(wayLabel(l,s.id,w))}</span>`:'')((l.stops.find(x=>x.s===s.id)||{}).w)}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
   if(passing.length)h+=`<div class="muted" style="font-size:12px">通過：${passing.map(l=>esc(l.name)).join('、')}</div>`;
   h+=`<div class="h">時刻表</div>`+(stationTT(s,ttUI.D,'all').opts.length||S.lines.some(l=>Object.keys(l.dia?.sets||{}).length)?diaPanel('station',s.id,false):'<p class="muted">ダイヤが登録された路線はありません</p>');
   if(!VIEW)h+=`<div class="row" style="margin-top:10px"><button class="btn" data-act="overlay">ここに別の駅を重ねる</button><button class="btn bad" data-act="delstn">削除</button></div>`;
@@ -2005,7 +2037,7 @@ function act(k,el){
     case'opengroup':select({t:'group',id:ln.g});break;
     case'gostn':{const s=byId('stations',el.closest('[data-sid]').dataset.sid);if(s)map.panTo([s.lat,s.lng]);break}
     case'rmstop':{const sid=el.closest('[data-sid]').dataset.sid;snap();ln.stops=ln.stops.filter(x=>x.s!==sid);if(ln.stops.length<3)ln.loop=false;commit();break}
-    case'way':{TOOL.line=TOOL.line||ln.id;cycleWay(el.closest('[data-sid]').dataset.sid);break}
+    case'way':{cycleWay(el.closest('[data-sid]').dataset.sid,ln.id);break}
     case'pass':{const sid=el.closest('[data-sid]').dataset.sid;snap();if((ln.st[sid]||{}).s===0)delete ln.st[sid];else ln.st[sid]={s:0};commit();break}
     case'sty':{const leg=+el.closest('[data-leg]').dataset.leg,ks=[null,'solid','dash','dot'],cur=ln.sty[leg]||null,nx=ks[(ks.indexOf(cur)+1)%ks.length];snap();if(!nx)delete ln.sty[leg];else ln.sty[leg]=nx;commit();break}
     case'ungroup':{const g=byId('groups',SEL.id);snap();for(const x of S.groups)if(x.parent===g.id)x.parent=g.parent;for(const l of S.lines)if(l.g===g.id)l.g=g.parent;S.groups=S.groups.filter(x=>x!==g);SEL=null;commit();break}
