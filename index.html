@@ -144,6 +144,7 @@ body:not(.viewer) #saveName::after{content:" ▾";color:var(--muted);font-weight
 .pill{display:inline-block;padding:0 7px;border:2px solid var(--c);color:var(--c);border-radius:10px;font-weight:700;font-size:12px;line-height:16px;white-space:nowrap;max-width:12em;overflow:hidden;text-overflow:ellipsis}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid #2b2b2b;background:#fff;flex:none}
 .dot.b{background:#2b2b2b}
+.dot.sq{border-radius:1px}
 </style>
 <div id="dock">
   <div id="grab" aria-label="パネルの高さを変更"></div>
@@ -388,7 +389,7 @@ function norm(d){
   for(const c of COLS)d[c]=Array.isArray(d[c])?d[c].filter(o=>o&&o.id):[];
   d.del=d.del||{};d.hidden=d.hidden||{};d.closed=d.closed||{};
   for(const p of d.paths){p.pts=Array.isArray(p.pts)?p.pts:[];p.curve=p.curve!==false;p.kind=PKINDS[p.kind]?p.kind:'rail';p.name=p.name||''}
-  for(const s of d.stations){s.kind=SKINDS[s.kind]?s.kind:'st';s.ic=s.ic==='b'?'b':'w';s.join=s.join!==false;s.lat=+s.lat;s.lng=+s.lng;s.name=s.name||'駅';s.abbr=String(s.abbr||'').slice(0,3)}
+  for(const s of d.stations){s.kind=SKINDS[s.kind]?s.kind:'st';s.ic=['w','b','sw','sb'].includes(s.ic)?s.ic:'b';s.join=s.join!==false;s.lat=+s.lat;s.lng=+s.lng;s.name=s.name||'駅';s.abbr=String(s.abbr||'').slice(0,3)}
   for(const ln of d.lines){
     ln.type=TYPES[ln.type]?ln.type:'rail';ln.name=ln.name||'路線';
     ln.color=/^#[0-9a-f]{6}$/i.test(ln.color)?ln.color:'#2a6fdb';ln.sym=ln.sym||'';ln.shape=SHAPES[ln.shape]?ln.shape:(ln.type==='bus'?'s':'c');
@@ -876,15 +877,20 @@ function draw(){
   const lblAt={};
   for(const s of S.stations){
     const E=(ent.get(s.id)||[]).filter(e=>!(anyFocus&&!focused(e.ln)&&faint));
-    const blk=s.ic==='b',rim=blk?'#fff':INK,fill=blk?INK:'#fff';
-    let A,B,r=R;
+    const blk=s.ic==='b'||s.ic==='sb',sq=s.ic==='sw'||s.ic==='sb',rim=blk?'#fff':INK,fill=blk?INK:'#fff';
+    let A,B,r=R,n0={x:1,y:0};
     if(E.length){
       r=Math.max(R,...E.map(e=>wOf(e.ln)/2+1.5));
-      const n0=E[0].n,c=E[0].c;let mn=Infinity,mx=-Infinity;
+      n0=E[0].n;const c=E[0].c;let mn=Infinity,mx=-Infinity;
       for(const e of E){const d=(e.pt.x-c.x)*n0.x+(e.pt.y-c.y)*n0.y;mn=Math.min(mn,d);mx=Math.max(mx,d)}
       A=L.point(c.x+n0.x*mn,c.y+n0.y*mn);B=L.point(c.x+n0.x*mx,c.y+n0.y*mx);
     }else{A=B=cpx.get(s.id);r=s.kind==='tram'||s.kind==='bus'?R*.75:R*.85}
-    if(A.distanceTo(B)<.5){
+    if(sq){
+      /* 四角：路線をまたぐ向き（n0）と線路の向き（t）にそろえた長方形 */
+      const t={x:-n0.y,y:n0.x},box=h=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>{const P=a<0?A:B;return tl(L.point(P.x+n0.x*a*h+t.x*b*h,P.y+n0.y*a*h+t.y*b*h))});
+      L.polygon(box(r+1.2),{stroke:false,fillColor:rim,fillOpacity:1,interactive:false}).addTo(lay);
+      L.polygon(box(r-.3),{stroke:false,fillColor:fill,fillOpacity:1,interactive:false}).addTo(lay);
+    }else if(A.distanceTo(B)<.5){
       L.circleMarker(tl(A),{radius:r+1.2,stroke:false,fillColor:rim,fillOpacity:1,interactive:false}).addTo(lay);
       L.circleMarker(tl(A),{radius:r-.3,stroke:false,fillColor:fill,fillOpacity:1,interactive:false}).addTo(lay);
     }else{
@@ -1165,7 +1171,7 @@ function stationTap(lp,touch){
 function placeStation(sp){
   snap();
   const kind=prefs.skind,base=SKINDS[kind],n=S.stations.filter(s=>s.kind===kind).length+1;
-  const s={id:uid(),name:base+n,lat:sp.ll[0],lng:sp.ll[1],kind,ic:'w',join:true};
+  const s={id:uid(),name:base+n,lat:sp.ll[0],lng:sp.ll[1],kind,ic:'b',join:true};
   S.stations.push(s);TOOL.ghost=null;hideTouch();SEL={t:'stn',id:s.id};commit();
   if(prefs.real)realStations(L.latLng(s.lat,s.lng)).then(c=>{
     const want={st:'駅',tram:'電停',bus:'バス停',port:'港'}[kind];
@@ -1309,7 +1315,7 @@ async function ferryTap(lp){
     sid=s.id;
   }else{
     const l=tl(lp);snap();
-    const p={id:uid(),name:'港'+(S.stations.filter(x=>x.kind==='port').length+1),lat:+l.lat.toFixed(7),lng:+l.lng.toFixed(7),kind:'port',ic:'w',join:true};
+    const p={id:uid(),name:'港'+(S.stations.filter(x=>x.kind==='port').length+1),lat:+l.lat.toFixed(7),lng:+l.lng.toFixed(7),kind:'port',ic:'b',join:true};
     S.stations.push(p);sid=p.id;commit();
     realStations(l).then(c=>{const f=c.find(x=>x.kind==='港'&&x.d<=400);const cur=byId('stations',p.id);if(f&&cur&&/^港\d+$/.test(cur.name)){cur.name=f.name;save();render()}}).catch(()=>{});
   }
@@ -1828,7 +1834,7 @@ function stationsTab(){
   const list=[...S.stations].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
   return`<div class="row muted">${list.length}駅</div>`+(list.map(s=>{
     const ls2=[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)).filter(Boolean);
-    return`<div class="lrow${SEL?.t==='stn'&&SEL.id===s.id?' sel':''}" data-kind="stn" data-id="${esc(s.id)}"><span class="dot${s.ic==='b'?' b':''}"></span><span class="nm">${esc(s.name)}</span><span class="xf">${ls2.slice(0,4).map(l=>bullet(l)).join('')}</span></div>`}).join('')||'<p class="muted">駅はまだありません</p>');
+    return`<div class="lrow${SEL?.t==='stn'&&SEL.id===s.id?' sel':''}" data-kind="stn" data-id="${esc(s.id)}"><span class="dot${s.ic==='b'||s.ic==='sb'?' b':''}${s.ic==='sw'||s.ic==='sb'?' sq':''}"></span><span class="nm">${esc(s.name)}</span><span class="xf">${ls2.slice(0,4).map(l=>bullet(l)).join('')}</span></div>`}).join('')||'<p class="muted">駅はまだありません</p>');
 }
 function settingsTab(){
   const seg=(k,o)=>`<span class="seg">${Object.entries(o).map(([v,t])=>`<button class="btn${prefs[k]===v?' on':''}" data-set="${k}" data-v="${v}">${t}</button>`).join('')}</span>`;
@@ -1928,10 +1934,10 @@ function groupInsp(g){
 function stationInsp(s){
   const ls2=[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)).filter(Boolean);
   const passing=S.lines.filter(l=>l.type==='bus'&&(ROUTE.get(l.id)?.stops||[]).some(x=>x.sid===s.id)&&(l.st[s.id]||{}).s===0);
-  let h=`<div class="ititle"><span class="dot${s.ic==='b'?' b':''}"></span><b>${esc(s.name)}</b><span class="sp"></span>${locBtn}${closeBtn}</div><div class="muted" style="font-size:12px">${SKINDS[s.kind]}${NET?.sn.get(s.id)?'':s.kind==='st'||s.kind==='tram'?'・<span class="bad">経路の上にありません</span>':''}</div>`;
+  let h=`<div class="ititle"><span class="dot${s.ic==='b'||s.ic==='sb'?' b':''}${s.ic==='sw'||s.ic==='sb'?' sq':''}"></span><b>${esc(s.name)}</b><span class="sp"></span>${locBtn}${closeBtn}</div><div class="muted" style="font-size:12px">${SKINDS[s.kind]}${NET?.sn.get(s.id)?'':s.kind==='st'||s.kind==='tram'?'・<span class="bad">経路の上にありません</span>':''}</div>`;
   if(!VIEW)h+=`<label class="f">名前<input type="text" data-s="name" value="${esc(s.name)}"></label>
     <div class="grid2"><label class="f">種類<select data-s="kind">${Object.entries(SKINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></label>
-    <label class="f">アイコン<select data-s="ic"><option value="w"${s.ic==='w'?' selected':''}>○ 白丸</option><option value="b"${s.ic==='b'?' selected':''}>● 黒丸</option></select></label></div>
+    <label class="f">アイコン<select data-s="ic">${[['w','○ 白丸'],['b','● 黒丸'],['sw','□ 白四角'],['sb','■ 黒四角']].map(([v,t])=>`<option value="${v}"${s.ic===v?' selected':''}>${t}</option>`).join('')}</select></label></div>
     <label class="ck"><input type="checkbox" data-s="join"${s.join?' checked':''}> 100m以内の駅と乗換の帯でつなぐ</label>
     <label class="f">時刻表での略称<input type="text" data-s="abbr" value="${esc(s.abbr)}" placeholder="${esc([...s.name][0]||'')}" maxlength="3"></label>`;
   h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(l.stops.find(x=>x.s===s.id)||{}).w?'<span class="meta">片方向</span>':''}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
@@ -2136,7 +2142,7 @@ function toGeoJSON(){
     F.push({type:'Feature',properties:{kind:'line',name:ln.name,type:ln.type,color:ln.color,width:ln.w,opacity:ln.op,style:ln.style,stations:names},geometry:{type:'MultiLineString',coordinates:lines.map(l=>l.map(c))}});
   }
   for(const p of S.paths)F.push({type:'Feature',properties:{kind:'track',track:p.kind,name:p.name},geometry:{type:'LineString',coordinates:p.pts.map(c)}});
-  for(const s of S.stations)F.push({type:'Feature',properties:{kind:'station',station:s.kind,name:s.name,icon:s.ic==='b'?'black':'white',lines:[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)?.name)},geometry:{type:'Point',coordinates:[s.lng,s.lat]}});
+  for(const s of S.stations)F.push({type:'Feature',properties:{kind:'station',station:s.kind,name:s.name,icon:{w:'white',b:'black',sw:'white-square',sb:'black-square'}[s.ic],lines:[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)?.name)},geometry:{type:'Point',coordinates:[s.lng,s.lat]}});
   return{type:'FeatureCollection',features:F};
 }
 async function exportData(){
@@ -2158,7 +2164,7 @@ $('#file').onchange=async e=>{
         const p=ft.properties||{},g=ft.geometry||{};
         const lines=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:null;
         if(lines)for(const ln of lines)if(ln.length>1)S.paths.push({id:uid(),name:String(p.name||''),pts:ln.map(([x,y])=>r7([y,x])),curve:false,kind:'rail'});
-        if(g.type==='Point')S.stations.push({id:uid(),name:String(p.name||'駅'),lat:+g.coordinates[1],lng:+g.coordinates[0],kind:'st',ic:p.icon==='black'?'b':'w',join:true});
+        if(g.type==='Point')S.stations.push({id:uid(),name:String(p.name||'駅'),lat:+g.coordinates[1],lng:+g.coordinates[0],kind:'st',ic:{white:'w',black:'b','white-square':'sw','black-square':'sb'}[p.icon]||'b',join:true});
       }
       attachStations(S);
     }
