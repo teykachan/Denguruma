@@ -233,6 +233,8 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 .dep{display:inline-flex;flex-direction:column;align-items:center;min-width:2.2em;margin:1px 2px;padding:1px 2px;line-height:1.15;vertical-align:top;position:relative}
 .dep b{font-size:16px;font-weight:400}.dep.b b{font-weight:700}
 .dep small{font-size:11px}
+.dep em.kd{font-style:normal;font-size:10px;line-height:1;min-height:10px;font-weight:700}
+.kdl{padding:0 3px}.kdl em{font-style:normal;font-weight:700}.kdl.b{font-weight:700}
 .ldot{position:absolute;top:2px;right:0;width:5px;height:5px;border-radius:50%}
 .pastebox{min-height:90px;border:2px dashed var(--rule);padding:10px;color:var(--muted);font-size:14px;overflow:auto;max-height:30vh;outline:none}
 .pastebox:empty::before{content:"ここをタップ（クリック）して貼り付け";color:var(--muted)}
@@ -1738,22 +1740,29 @@ function stationTT(s,D,sel){
   deps.sort((a,b)=>a.t-b.t);
   return{deps,opts};
 }
+/* 種別の略称：1文字目。1文字目が同じ種別があれば2文字まで */
+function kindAbbrs(names){
+  const L0=[...new Set(names.filter(Boolean))],m=new Map();
+  for(const k of L0){const c=[...k.normalize('NFKC')];const clash=L0.some(o=>o!==k&&[...o.normalize('NFKC')][0]===c[0]);m.set(k,clash?c.slice(0,2).join(''):c[0])}
+  return m;
+}
 function stationTTHTML(s,D,sel){
   const{deps}=stationTT(s,D,sel);
   if(!deps.length)return'<p class="muted">この駅を発車する列車はありません</p>';
   const byH=new Map();for(const d of deps){const h=Math.floor(d.t/60);if(!byH.has(h))byH.set(h,[]);byH.get(h).push(d)}
   const many=new Set(deps.map(d=>d.ln.id)).size>1,legend=new Map(),kinds=new Map();
+  const kOf=d=>d.T.tr?.[d.tr.col]?.k||'',KA=kindAbbrs(deps.map(kOf)),anyK=KA.size>0,plain=deps.some(d=>!kOf(d));
   let h='<table class="tt">';
   for(const[hr,L0]of byH){
     h+=`<tr><th>${hr%24}</th><td>`+L0.map(d=>{
-      const sty=styleOf(d.T,d.r,d.tr.col),ab=abbrOf(d.tr.dest);legend.set(ab+'＝'+d.tr.dest,1);
-      const kd=d.T.tr?.[d.tr.col]?.k;if(kd)kinds.set(kd,sty.css);
-      return`<span class="dep${sty.b?' b':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(d.tr.orig)}→${esc(d.tr.dest)}">${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
+      const sty=styleOf(d.T,d.r,d.tr.col),ab=abbrOf(d.tr.dest),kd=kOf(d);legend.set(ab+'＝'+d.tr.dest,1);
+      if(kd&&!kinds.has(kd))kinds.set(kd,sty);
+      return`<span class="dep${sty.b?' b':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}">${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
     }).join('')+'</td></tr>';
   }
   h+='</table>';
-  h+=`<p class="muted" style="font-size:12px;margin:6px 0 0">行先：${[...legend.keys()].map(esc).join('　')}</p>`;
-  if(kinds.size)h+=`<p style="font-size:12px;margin:2px 0 0">${[...kinds].map(([k,c])=>`<span style="${c}">${esc(k)}</span>`).join('　')}</p>`;
+  if(kinds.size)h+=`<p style="font-size:12px;margin:6px 0 0">種別：${[...kinds].map(([k,st])=>`<span class="kdl${st.b?' b':''}" style="${st.css}"><em>${esc(KA.get(k))}</em>＝${esc(k)}</span>`).join('　')}${plain?'　<span class="muted">無印＝種別なし</span>':''}</p>`;
+  h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">行先：${[...legend.keys()].map(esc).join('　')}</p>`;
   return datesNote(deps.map(d=>d.T))+h;
 }
 
@@ -1855,6 +1864,7 @@ function trainDialog(ln,col){
   <label>背景<select name="bg">${opt(bgOpts,o.bg)}</select></label>
   <label>備考（縦書きで表示）<textarea name="n" rows="3" style="font-size:16px;border:1px solid var(--rule);background:var(--bg);color:var(--text);padding:6px">${esc(o.n||'')}</textarea></label>
   <label class="ck" style="color:var(--text)"><input type="checkbox" name="same"> 同じ種別名の列にも色と太字を適用</label>
+  <label class="ck" style="color:var(--text)"><input type="checkbox" name="samecol"> 貼り付けたときの色・太字が同じ列にも、この種別名を付ける</label>
   <div class="btns"><button type="button" class="btn on" value="ok">保存</button><button type="button" class="btn" value="x">キャンセル</button></div>`;
   dlg.classList.add('show');
   const close=()=>{dlg.classList.remove('show');f.onclick=dlg.onclick=null};
@@ -1865,6 +1875,13 @@ function trainDialog(ln,col){
     const v=k=>f.elements[k].value,nv={k:v('k').trim(),c:okc(v('c')),b:v('b')===''?undefined:v('b')==='1',bg:okc(v('bg')),n:v('n').trim()};
     snap();T.tr[col]=nv;
     if(f.elements.same.checked&&nv.k)for(const t of P.trains){const x=T.tr[t.col];if(x&&x.k===nv.k&&t.col!==col)Object.assign(x,{c:nv.c,b:nv.b,bg:nv.bg})}
+    if(f.elements.samecol.checked&&nv.k&&tr){
+      /* 貼り付けたときの書式（列でいちばん多いセルの書式）が同じ列 */
+      const sig=t=>{const cnt=new Map();for(const r of P.srow){const i=T.s[r+','+t.col];if(i!=null)cnt.set(i,(cnt.get(i)||0)+1)}let b=null,bc=0;for(const[k,v]of cnt)if(v>bc){bc=v;b=k}const st=T.S[b]||{};return JSON.stringify([st.c||'',st.b||false,st.bg||''])};
+      const me=sig(tr);let n=0;
+      for(const t of P.trains)if(t.col!==col&&sig(t)===me){T.tr[t.col]=Object.assign(T.tr[t.col]||{c:'',bg:'',n:''},{k:nv.k});n++}
+      note(`同じ書式の ${n} 列にも「${nv.k}」を付けました`);
+    }
     close();commit();
   };
 }
