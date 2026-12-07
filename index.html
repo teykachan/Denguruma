@@ -233,6 +233,10 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 .dep{display:inline-flex;flex-direction:column;align-items:center;min-width:2.2em;margin:1px 2px;padding:1px 2px;line-height:1.15;vertical-align:top;position:relative}
 .dep b{font-size:16px;font-weight:400}.dep.b b{font-weight:700}
 .dep small{font-size:11px}
+.lcks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:2px 0 6px;font-size:12px}
+.lck{display:inline-flex;align-items:center;gap:4px;min-height:28px;cursor:pointer}
+.lck input{width:16px;height:16px;margin:0}
+.lck .bul{transform:scale(.85)}
 .dep em.kd{font-style:normal;font-size:10px;line-height:1;min-height:10px;font-weight:700}
 .kdl{padding:0 3px}.kdl em{font-style:normal;font-weight:700}.kdl.b{font-weight:700}
 .ldot{position:absolute;top:2px;right:0;width:5px;height:5px;border-radius:50%}
@@ -1504,6 +1508,7 @@ function jpHoliday(dt){
 function todayD(){const d=new Date();return jpHoliday(d)?'hol':['sun','mon','tue','wed','thu','fri','sat'][d.getDay()]}
 const ttUI={dir:'down',D:todayD(),st:'all',sdir:'f'};
 let TTV=null;
+const EXC={};const excOf=(kind,id)=>EXC[kind+':'+id]||(EXC[kind+':'+id]=new Set());
 function setFor(ln,D){const m=ln.dia?.mode||'all';if(m==='all')return'all';if(m==='wk')return['sat','sun','hol'].includes(D)?'we':'wd';return D==='hol'?'sun':D}
 const nn=s=>String(s||'').normalize('NFKC').replace(/\s/g,'').replace(/駅$/,'');
 const fmtT=m=>m==null?'':`${Math.floor(m/60)%24}:${String(m%60).padStart(2,'0')}`;
@@ -1697,11 +1702,11 @@ function diaLinesOn(pid){
   const names=new Set(pathStations(pid).map(s=>nn(s.name)));
   return S.lines.filter(ln=>Object.values(ln.dia?.sets||{}).some(set=>['down','up'].some(d=>set[d]&&parsed(set[d]).names.filter(n=>names.has(nn(n))).length>=2)));
 }
-function sectionHTML(pid,D,fwd){
+function sectionHTML(pid,D,fwd,ex){
   const st=pathStations(pid);if(st.length<2)return'<p class="muted">この経路には駅が2つ以上ありません</p>';
   const order=fwd?st:st.slice().reverse(),cols=[];
   for(const ln of S.lines){
-    if(hiddenLine(ln))continue;
+    if(ex&&ex.has(ln.id))continue;
     const set=ln.dia?.sets[setFor(ln,D)];if(!set)continue;
     for(const dir of['down','up']){
       const T=set[dir];if(!T)continue;const P=parsed(T);
@@ -1733,7 +1738,7 @@ function stationTT(s,D,sel){
     for(const dir of['down','up']){
       const T=set[dir];if(!T)continue;const P=parsed(T),i=P.nameIdx.get(k);if(i==null)continue;
       const id=ln.id+'|'+dir;opts.push([id,`${ln.name}　${P.dirName}方面`]);
-      if(sel!=='all'&&sel!==id)continue;
+      if(sel instanceof Set?sel.has(id):(sel!=='all'&&sel!==id))continue;
       for(const tr of P.trains){const t=depOf(tr,i);if(t!=null)deps.push({t,ln,T,tr,r:P.srow[i]})}
     }
   }
@@ -1768,6 +1773,11 @@ function stationTTHTML(s,D,sel){
 
 /* ---- パネル（詳細と拡大表示で共通） ---- */
 const daySelect=()=>{const td=todayD();return`<select data-tt="day" aria-label="曜日">${DK.map(k=>`<option value="${k}"${ttUI.D===k?' selected':''}>${DL[k]}${k==='hol'?'日':'曜'}${k===td?'（今日）':''}</option>`).join('')}</select>`};
+const lineChecks=(kind,id,items)=>{
+  if(items.length<2)return'';
+  const ex=excOf(kind,id),all=items.every(([v])=>!ex.has(v));
+  return`<div class="lcks"><button class="sb" data-tt="lall">${all?'すべて外す':'すべて選ぶ'}</button>${items.map(([v,ln,t])=>`<label class="lck"><input type="checkbox" data-tt="lsel" value="${esc(v)}"${ex.has(v)?'':' checked'}>${bullet(ln)}<span>${esc(t)}</span></label>`).join('')}</div>`;
+};
 function diaPanel(kind,id,big){
   let h=`<div class="ttp" data-kind="${kind}" data-id="${esc(id)}"><div class="ttc">`;
   if(kind==='line'){
@@ -1783,12 +1793,14 @@ function diaPanel(kind,id,big){
   }else if(kind==='section'){
     const st=pathStations(id),a=st[0]?.name||'',b=st[st.length-1]?.name||'';
     h+=`<span class="seg"><button class="btn${ttUI.sdir==='f'?' on':''}" data-tt="sdir" data-v="f">${esc(b)} 方面</button><button class="btn${ttUI.sdir==='b'?' on':''}" data-tt="sdir" data-v="b">${esc(a)} 方面</button></span>${daySelect()}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
-    h+=`<div class="diabox${big?' big':''}">${sectionHTML(id,ttUI.D,ttUI.sdir==='f')}</div>`;
+    h+=lineChecks('section',id,diaLinesOn(id).map(l=>[l.id,l,l.name]));
+    h+=`<div class="diabox${big?' big':''}">${sectionHTML(id,ttUI.D,ttUI.sdir==='f',excOf('section',id))}</div>`;
   }else{
     const s=byId('stations',id);if(!s)return'';
-    const{opts}=stationTT(s,ttUI.D,'all');const sel=opts.some(o=>o[0]===ttUI.st)?ttUI.st:'all';
-    h+=`<select data-tt="st" aria-label="路線"><option value="all">全路線</option>${opts.map(([v,t])=>`<option value="${esc(v)}"${sel===v?' selected':''}>${esc(t)}</option>`).join('')}</select>${daySelect()}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
-    h+=`<div class="ttbox${big?' big':''}">${stationTTHTML(s,ttUI.D,sel)}</div>`;
+    const{opts}=stationTT(s,ttUI.D,'all');
+    h+=`${daySelect()}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
+    h+=lineChecks('station',id,opts.map(([v,t])=>[v,byId('lines',v.split('|')[0]),t.replace(/^.*?　/,'')+'（'+t.split('　')[0]+'）']));
+    h+=`<div class="ttbox${big?' big':''}">${stationTTHTML(s,ttUI.D,excOf('station',id))}</div>`;
   }
   return h+'</div>';
 }
@@ -1892,6 +1904,8 @@ function ttControl(el,val){
   else if(k==='sdir')ttUI.sdir=el.dataset.v;
   else if(k==='day')ttUI.D=val;
   else if(k==='st')ttUI.st=val;
+  else if(k==='lsel'){const ex=excOf(kind,id);if(el.checked)ex.delete(el.value);else ex.add(el.value)}
+  else if(k==='lall'){const ex=excOf(kind,id),vals=[...p.querySelectorAll('input[data-tt=lsel]')].map(i=>i.value);if(vals.every(v=>!ex.has(v)))vals.forEach(v=>ex.add(v));else ex.clear()}
   else if(k==='exp'){openTTV(kind,id);return}
   else if(k==='paste'){pasteDia(byId('lines',id));return}
   else if(k==='del'){const ln=byId('lines',id),key=setFor(ln,ttUI.D);snap();if(ln.dia.sets[key]){delete ln.dia.sets[key][ttUI.dir];if(!ln.dia.sets[key].down&&!ln.dia.sets[key].up)delete ln.dia.sets[key]}commit();return}
