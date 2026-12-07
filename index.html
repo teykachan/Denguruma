@@ -187,6 +187,7 @@ details.ed summary{cursor:pointer;font-weight:700;min-height:28px;display:flex;a
 .sb{min-height:24px;padding:0 6px;font-size:12px;border:1px solid var(--rule);background:var(--bg)}
 .sb.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .x{width:24px;height:24px;border:0;background:none;color:var(--bad);font-size:16px;line-height:1}
+.ast span{position:absolute;left:0;top:0;transform:translate(-50%,-52%);font-weight:700;line-height:1;pointer-events:none}
 .lbl span{position:absolute;left:0;top:-9px;white-space:nowrap;font:700 12px/1.3 var(--font);color:#2b2b2b;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
 .hd{width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid var(--mode,#9c7b31);background:#fff8;border-radius:2px}
 .vx{width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:3px solid #9c7b31}
@@ -397,7 +398,7 @@ function norm(d){
     ln.color=/^#[0-9a-f]{6}$/i.test(ln.color)?ln.color:'#2a6fdb';ln.sym=ln.sym||'';ln.shape=SHAPES[ln.shape]?ln.shape:(ln.type==='bus'?'s':'c');
     ln.op=typeof ln.op==='number'?ln.op:1;ln.w=Math.max(1,Math.min(16,+ln.w||(TRACKT.has(ln.type)?5:3)));
     ln.style=STYLES[ln.style]?ln.style:'solid';ln.sty=ln.sty||{};ln.g=ln.g||null;ln.loop=!!ln.loop;
-    ln.stops=Array.isArray(ln.stops)?ln.stops.filter(x=>x&&x.s).map(x=>({s:x.s,w:x.w==='f'||x.w==='b'?x.w:''})):[];
+    ln.stops=Array.isArray(ln.stops)?ln.stops.filter(x=>x&&x.s).map(x=>({s:x.s,w:x.w==='f'||x.w==='b'?x.w:'',ic:['w','b','sw','sb'].includes(x.ic)?x.ic:''})):[];
     if(ln.type==='bus'){ln.pts=Array.isArray(ln.pts)?ln.pts:[];ln.geom=Array.isArray(ln.geom)?ln.geom:[];ln.st=ln.st||{}}
     if(ln.type==='ferry')ln.legc=ln.legc||{};
     ln.dia=normDia(ln.dia);
@@ -676,6 +677,21 @@ function missDays(ln){
   }
   return res;
 }
+function partPass(ln,sids){
+  const out=new Set();
+  if(!ln.dia||!Object.keys(ln.dia.sets||{}).length)return out;
+  const names=new Map((sids||ln.stops.map(x=>x.s)).map(id=>[nn(byId('stations',id)?.name),id]));
+  const pass=new Set(),stop=new Set();
+  for(const set of Object.values(ln.dia.sets))for(const T of[set.down,set.up]){
+    if(!T)continue;const P=parsed(T);
+    P.names.forEach((nm,i)=>{
+      const sid=names.get(nn(nm));if(!sid)return;
+      for(const tr of P.trains){const t=tr.cells[i].t;if(t==='pass')pass.add(sid);else if(t==='time')stop.add(sid)}
+    });
+  }
+  for(const sid of pass)if(stop.has(sid))out.add(sid);
+  return out;
+}
 function missLabel(L0){
   if(!L0||!L0.length)return'';
   if(L0.length===DK.length)return'運行なし';
@@ -735,7 +751,7 @@ function computeModel(){
         if(!steps){legs.push(null);broken=true;continue}
         const l=steps.reduce((t,s)=>t+s.e.len,0);len+=l;legs.push({steps,ll:stepsLL(steps),len:l});
       }
-      ROUTE.set(ln.id,{legs,len,broken,ks,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop)});
+      ROUTE.set(ln.id,{legs,len,broken,ks,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop),part:partPass(ln)});
       for(const x of ln.stops)addSt(x.s,ln.id);
     }else if(ln.type==='bus'){
       const poly=[];for(const g of ln.geom||[])for(const p of(poly.length?g.slice(1):g))poly.push(p);
@@ -750,7 +766,7 @@ function computeModel(){
       }
       stops.sort((x,y)=>x.a-y.a);
       for(const st of stops)if((ln.st[st.sid]||{}).s!==0)addSt(st.sid,ln.id);
-      ROUTE.set(ln.id,{poly,len:polyLen(poly),stops,miss:missDays(ln),dirs:legDirs(ln,stops.map(x=>x.sid),false)});
+      ROUTE.set(ln.id,{poly,len:polyLen(poly),stops,miss:missDays(ln),dirs:legDirs(ln,stops.map(x=>x.sid),false),part:partPass(ln,stops.map(x=>x.sid))});
     }else{
       const ids=ln.stops.map(x=>x.s),legs=[];let len=0;
       const cnt=ln.loop&&ids.length>2?ids.length:Math.max(0,ids.length-1);
@@ -762,7 +778,7 @@ function computeModel(){
         const l=polyLen(ll);len+=l;legs.push({ll,len:l});
       }
       for(const x of ln.stops)addSt(x.s,ln.id);
-      ROUTE.set(ln.id,{legs,len,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop)});
+      ROUTE.set(ln.id,{legs,len,miss:missDays(ln),dirs:legDirs(ln,ln.stops.map(x=>x.s),ln.loop),part:partPass(ln)});
     }
   }
 }
@@ -846,6 +862,7 @@ function draw(){
       const s=byId('stations',st.sid);
       L.polyline([st.at,[s.lat,s.lng]],{color:INK,weight:1.5,opacity:.5,dashArray:'3 4',interactive:false}).addTo(lay);
       ring(st.at,2.8*k+1);
+      if(R0.part?.has(st.sid))L.marker(st.at,{icon:L.divIcon({className:'ast',html:`<span style="font-size:${Math.max(11,(2.8*k+1)*2.6).toFixed(1)}px;color:${INK}">＊</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(lay);
     }
   }
 
@@ -856,17 +873,27 @@ function draw(){
     const R0=ROUTE.get(ln.id),n=ln.stops.length,nl=R0.legs.length;
     ln.stops.forEach((x,i)=>{
       const kk=R0.ks[i];if(!kk)return;
-      let st=null,out=true;
-      if(i<nl&&R0.legs[i]&&R0.legs[i].steps.length)st=R0.legs[i].steps[0];
-      else{const j=i>0?i-1:(ln.loop&&nl===n?nl-1:-1);if(j>=0&&R0.legs[j]&&R0.legs[j].steps.length){const s2=R0.legs[j].steps;st=s2[s2.length-1];out=false}}
-      if(!st)return;
-      const e=st.e,P=ep(e),idx=e.a===kk?0:P.px.length-1,nm=P.nrm[Math.min(idx,P.nrm.length-1)],off=offOf(e.id,ln);
-      const p=P.px[idx],q=idx===0?P.px[1]:P.px[idx-1];
-      let tx=idx===0?q.x-p.x:p.x-q.x,ty=idx===0?q.y-p.y:p.y-q.y;const tl2=Math.hypot(tx,ty)||1;tx/=tl2;ty/=tl2;
-      const sg=out?(kk===e.a?1:-1):(kk===e.b?1:-1);
+      /* この駅の前後の線路（辺）の候補：出ていく側と入ってくる側 */
+      const cands=[];
+      if(i<nl&&R0.legs[i]&&R0.legs[i].steps.length)cands.push({st:R0.legs[i].steps[0],out:true});
+      const j=i>0?i-1:(ln.loop&&nl===n?nl-1:-1);
+      if(j>=0&&R0.legs[j]&&R0.legs[j].steps.length){const s2=R0.legs[j].steps;cands.push({st:s2[s2.length-1],out:false})}
+      if(!cands.length)return;
       const E=ent.get(x.s)||[];ent.set(x.s,E);
-      if(!E.some(o=>o.ln===ln))E.push({ln,pt:L.point(p.x+nm.x*off,p.y+nm.y*off),n:nm,dir:{x:tx*sg,y:ty*sg},w:x.w,c:p});
+      if(!E.some(o=>o.ln===ln))E.push({ln,kk,cands,w:x.w,ic:x.ic||''});
     });
+  }
+  /* 駅ごとに、止まる路線がいちばん多く共有する線路の上で位置をそろえる */
+  for(const E of ent.values()){
+    const cnt=new Map();for(const e of E)for(const c of new Set(e.cands.map(c=>c.st.e.id)))cnt.set(c,(cnt.get(c)||0)+1);
+    let best=null,bc=0;for(const[k,v]of cnt)if(v>bc){bc=v;best=k}
+    for(const e of E){
+      const c=e.cands.find(c=>c.st.e.id===best)||e.cands[0],ed=c.st.e,kk=e.kk,P=ep(ed),idx=ed.a===kk?0:P.px.length-1;
+      const nm=P.nrm[Math.min(idx,P.nrm.length-1)],off=offOf(ed.id,e.ln),p=P.px[idx],q=idx===0?P.px[1]:P.px[idx-1];
+      let tx=idx===0?q.x-p.x:p.x-q.x,ty=idx===0?q.y-p.y:p.y-q.y;const tl2=Math.hypot(tx,ty)||1;tx/=tl2;ty/=tl2;
+      const sg=c.out?(kk===ed.a?1:-1):(kk===ed.b?1:-1);
+      Object.assign(e,{pt:L.point(p.x+nm.x*off,p.y+nm.y*off),n:nm,dir:{x:tx*sg,y:ty*sg},c:p,eid:ed.id,idx});
+    }
   }
   const cpx=new Map(S.stations.map(s=>[s.id,lpx([s.lat,s.lng])]));
   const drawn=new Set();
@@ -879,38 +906,65 @@ function draw(){
     }
   }
   const lblAt={};
+  /* 駅の形を1つ描く（A〜B をまたぐ。丸ならカプセル、四角なら長方形） */
+  /* phase：'rim' で縁、'fill' で中を描く。隣り合う形は縁を先にまとめて描き、中を後から描いて区切る */
+  const drawMark=(A,B,r,ic,n0,phase)=>{
+    const blk=ic==='b'||ic==='sb',sq=ic==='sw'||ic==='sb',col=phase==='rim'?(blk?'#fff':INK):(blk?INK:'#fff'),k=phase==='rim'?1.2:-.3;
+    if(sq){
+      const t={x:-n0.y,y:n0.x},box=h=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>{const P=a<0?A:B;return tl(L.point(P.x+n0.x*a*h+t.x*b*h,P.y+n0.y*a*h+t.y*b*h))});
+      L.polygon(box(r+k),{stroke:false,fillColor:col,fillOpacity:1,interactive:false}).addTo(lay);
+    }else if(A.distanceTo(B)<.5)L.circleMarker(tl(A),{radius:r+k,stroke:false,fillColor:col,fillOpacity:1,interactive:false}).addTo(lay);
+    else L.polyline([tl(A),tl(B)],{color:col,weight:2*r+2*k,interactive:false}).addTo(lay);
+    return blk;
+  };
   for(const s of S.stations){
     const E=(ent.get(s.id)||[]).filter(e=>!(anyFocus&&!focused(e.ln)&&faint));
-    const blk=s.ic==='b'||s.ic==='sb',sq=s.ic==='sw'||s.ic==='sb',rim=blk?'#fff':INK,fill=blk?INK:'#fff';
-    let A,B,r=R,n0={x:1,y:0};
+    let r=R,n0={x:1,y:0},runs;
     if(E.length){
       r=Math.max(R,...E.map(e=>wOf(e.ln)/2+1.5));
-      n0=E[0].n;const c=E[0].c;let mn=Infinity,mx=-Infinity;
-      for(const e of E){const d=(e.pt.x-c.x)*n0.x+(e.pt.y-c.y)*n0.y;mn=Math.min(mn,d);mx=Math.max(mx,d)}
-      A=L.point(c.x+n0.x*mn,c.y+n0.y*mn);B=L.point(c.x+n0.x*mx,c.y+n0.y*mx);
-    }else{A=B=cpx.get(s.id);r=s.kind==='tram'||s.kind==='bus'?R*.75:R*.85}
-    if(sq){
-      /* 四角：路線をまたぐ向き（n0）と線路の向き（t）にそろえた長方形 */
-      const t={x:-n0.y,y:n0.x},box=h=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>{const P=a<0?A:B;return tl(L.point(P.x+n0.x*a*h+t.x*b*h,P.y+n0.y*a*h+t.y*b*h))});
-      L.polygon(box(r+1.2),{stroke:false,fillColor:rim,fillOpacity:1,interactive:false}).addTo(lay);
-      L.polygon(box(r-.3),{stroke:false,fillColor:fill,fillOpacity:1,interactive:false}).addTo(lay);
-    }else if(A.distanceTo(B)<.5){
-      L.circleMarker(tl(A),{radius:r+1.2,stroke:false,fillColor:rim,fillOpacity:1,interactive:false}).addTo(lay);
-      L.circleMarker(tl(A),{radius:r-.3,stroke:false,fillColor:fill,fillOpacity:1,interactive:false}).addTo(lay);
-    }else{
-      L.polyline([tl(A),tl(B)],{color:rim,weight:2*r+2.5,interactive:false}).addTo(lay);
-      L.polyline([tl(A),tl(B)],{color:fill,weight:2*r-.5,interactive:false}).addTo(lay);
+      n0=E[0].n;const c=E[0].c,dOf=p=>(p.x-c.x)*n0.x+(p.y-c.y)*n0.y;
+      /* 並んだ路線の位置（車線）を並べ、止まる路線と通過する路線を区別する */
+      const lanes=E.map(e=>({d:dOf(e.pt),e})),stopL=new Set(E.map(e=>e.ln)),seen=new Set();
+      for(const e of E){
+        if(seen.has(e.eid))continue;seen.add(e.eid);
+        const ed=NET.edges.get(e.eid);if(!ed)continue;
+        const P=ep(ed),p=P.px[e.idx],nm=P.nrm[Math.min(e.idx,P.nrm.length-1)];
+        for(const l of onEdge.get(e.eid)||[]){
+          if(stopL.has(l))continue;
+          const off=offOf(e.eid,l),d=dOf(L.point(p.x+nm.x*off,p.y+nm.y*off));
+          if(!lanes.some(x=>x.e&&Math.abs(x.d-d)<.5))lanes.push({d,e:null});
+        }
+      }
+      lanes.sort((a,b)=>a.d-b.d);
+      /* 通過する路線をはさむところと、アイコンの形が変わるところで分ける */
+      runs=[];let cur=null;
+      for(const x of lanes){
+        if(!x.e){cur=null;continue}
+        const ic=x.e.ic||s.ic;
+        if(cur&&cur.ic===ic){cur.mx=x.d;cur.E.push(x.e)}
+        else{cur={ic,mn:x.d,mx:x.d,E:[x.e]};runs.push(cur)}
+      }
+      for(const u of runs){u.A=L.point(c.x+n0.x*u.mn,c.y+n0.y*u.mn);u.B=L.point(c.x+n0.x*u.mx,c.y+n0.y*u.mx)}
+    }else{const p=cpx.get(s.id);r=s.kind==='tram'||s.kind==='bus'?R*.75:R*.85;runs=[{ic:s.ic,A:p,B:p,E:[]}]}
+    for(const u of runs)drawMark(u.A,u.B,r,u.ic,n0,'rim');
+    for(const u of runs){
+      const blk=drawMark(u.A,u.B,r,u.ic,n0,'fill');
+      if(s.kind==='port')L.circleMarker(tl(u.A),{radius:r*.45,stroke:false,fillColor:blk?'#fff':'#2b6c9a',fillOpacity:1,interactive:false}).addTo(lay);
+      HIT.push({t:'stn',id:s.id,A:u.A,B:u.B,r:r+2});
     }
-    if(s.kind==='port')L.circleMarker(tl(A),{radius:r*.45,stroke:false,fillColor:blk?'#fff':'#2b6c9a',fillOpacity:1,interactive:false}).addTo(lay);
     for(const e of E){
       if(!e.w)continue;
       const d=e.w==='b'?{x:-e.dir.x,y:-e.dir.y}:e.dir,px={x:-d.y,y:d.x},P=e.pt,sz=Math.max(6,r*1.35);
       L.polygon([L.point(P.x+d.x*sz,P.y+d.y*sz),L.point(P.x-d.x*sz*.55+px.x*sz*.8,P.y-d.y*sz*.55+px.y*sz*.8),L.point(P.x-d.x*sz*.55-px.x*sz*.8,P.y-d.y*sz*.55-px.y*sz*.8)].map(tl),
         {color:'#fff',weight:1.6,fillColor:e.ln.color,fillOpacity:1,interactive:false}).addTo(lay);
     }
-    HIT.push({t:'stn',id:s.id,A,B,r:r+2});
+    for(const e of E){
+      if(!ROUTE.get(e.ln.id)?.part?.has(s.id))continue;
+      const ic=e.ic||s.ic,blk=ic==='b'||ic==='sb',fs=Math.max(11,r*2.1);
+      L.marker(tl(e.pt),{icon:L.divIcon({className:'ast',html:`<span style="font-size:${fs.toFixed(1)}px;color:${blk?'#fff':INK}">＊</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(lay);
+    }
     if(z>=12||(TOOL.t==='stops'&&z>=10)){
-      const lp=A.x>B.x?A:B,lk=Math.round(lp.x/8)+','+Math.round(lp.y/8),kk=lblAt[lk]=(lblAt[lk]||0)+1;
+      const pts=runs.flatMap(u=>[u.A,u.B]),lp=pts.reduce((m,p)=>p.x>m.x?p:m,pts[0]),lk=Math.round(lp.x/8)+','+Math.round(lp.y/8),kk=lblAt[lk]=(lblAt[lk]||0)+1;
       L.marker(tl(lp),{icon:L.divIcon({className:'lbl',html:`<span style="left:${r+5}px;top:${-9+(kk-1)*16}px">${esc(s.name)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(lay);
     }
   }
@@ -1555,13 +1609,13 @@ function dateNorm(v){
   return`${y}/${String(mo).padStart(2,'0')}/${String(d).padStart(2,'0')}`;
 }
 const todayStr=()=>{const d=new Date();return`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`};
-/* 複数のダイヤから作った表：いちばん古い日付を表示（日付のないダイヤが混ざっていれば注記） */
+/* 複数のダイヤから作った表：いちばん新しい日付を表示（日付のないダイヤが混ざっていれば注記） */
 function datesNote(tables){
   const L0=[...new Set(tables)],ds=L0.map(T=>T.date).filter(Boolean).sort();
   if(!L0.length)return'';
   const miss=L0.length-ds.length;
   if(!ds.length)return'<p class="muted dnote">ダイヤの日付：未入力</p>';
-  return`<p class="muted dnote">ダイヤの日付：${esc(ds[0])} 現在${L0.length>1?`（${L0.length}件のうち最も古いもの${miss?`・日付のないもの${miss}件を除く`:''}）`:''}</p>`;
+  return`<p class="muted dnote">ダイヤの日付：${esc(ds[ds.length-1])} 現在${L0.length>1?`（${L0.length}件のうち最も新しいもの${miss?`・日付のないもの${miss}件を除く`:''}）`:''}</p>`;
 }
 function makeTable(G,ST,head,foot,date){
   let R=G.length;while(R>0&&(G[R-1]||[]).length<=1&&!String((G[R-1]||[])[0]??'').trim())R--;
@@ -1928,7 +1982,7 @@ function stopsList(ln,ed){
   const R0=ROUTE.get(ln.id),c=ln.color;
   let rows=[];
   if(ln.type==='bus')rows=(R0.stops||[]).map((x,i)=>({sid:x.sid,i,pass:(ln.st[x.sid]||{}).s===0}));
-  else rows=ln.stops.map((x,i)=>({sid:x.s,i,w:x.w}));
+  else rows=ln.stops.map((x,i)=>({sid:x.s,i,w:x.w,ic:x.ic}));
   if(!rows.length)return`<p class="muted" style="font-size:13px">${ln.type==='bus'?'経路から60m以内に駅・バス停がありません。駅ツールで置くと停留所になります。':VIEW?'停車駅はありません':'「停車駅を編集」を押し、地図上の駅をタップしてください。'}</p>`;
   const first=byId('stations',rows[0].sid),lastS=byId('stations',rows[rows.length-1].sid);
   const rev=first&&lastS&&first.lat<lastS.lat;
@@ -1938,8 +1992,9 @@ function stopsList(ln,ed){
     const s=byId('stations',r.sid);if(!s)return;
     const xf=[...(STLINES.get(r.sid)||[]),...complexOf(s).flatMap(o=>[...(STLINES.get(o.id)||[])])].filter((id,j,a)=>id!==ln.id&&a.indexOf(id)===j).map(id=>byId('lines',id)).filter(Boolean);
     const cls=['srow',k===0&&!ln.loop?'first':'',k===rows.length-1&&!ln.loop?'last':'',r.pass?'pass':''].join(' ');
-    h+=`<div class="${cls}" data-sid="${esc(r.sid)}" style="--c:${esc(c)}"><span class="rail"><i class="${r.w?'half':''}"></i></span><span class="nm" data-act="gostn">${esc(s.name)}${r.w&&(VIEW||!TRACKT.has(ln.type))?` <span class="muted" style="font-size:11px">${esc(wayLabel(ln,r.sid,r.w))}</span>`:''}</span><span class="xf">${xf.slice(0,3).map(l=>bullet(l)).join('')}${xf.length>3?'<span class="muted">+</span>':''}</span>`;
+    h+=`<div class="${cls}" data-sid="${esc(r.sid)}" style="--c:${esc(c)}"><span class="rail"><i class="${r.w?'half':''}"></i></span><span class="nm" data-act="gostn">${esc(s.name)}${R0.part?.has(r.sid)?' <span class="muted" style="font-size:11px" title="一部の列車が通過">＊一部通過</span>':''}${r.w&&(VIEW||!TRACKT.has(ln.type))?` <span class="muted" style="font-size:11px">${esc(wayLabel(ln,r.sid,r.w))}</span>`:''}</span><span class="xf">${xf.slice(0,3).map(l=>bullet(l)).join('')}${xf.length>3?'<span class="muted">+</span>':''}</span>`;
     if(!VIEW&&ln.type==='bus')h+=`<button class="sb${r.pass?'':' on'}" data-act="pass">${r.pass?'通過':'停車'}</button>`;
+    if(!VIEW&&TRACKT.has(ln.type))h+=`<button class="sb${r.ic?' on':''}" data-act="sic" title="この路線のアイコン（タップで切り替え）">${{'':'駅',w:'○',b:'●',sw:'□',sb:'■'}[r.ic||'']}</button>`;
     if(!VIEW&&TRACKT.has(ln.type))h+=`<button class="sb${r.w?' on':''}" data-act="way" title="止まる向き（タップで切り替え）">${r.w?(r.w==='f'?'▼ ':'▲ ')+esc(wayLabel(ln,r.sid,r.w)):'両方向'}</button>`;
     if(ed)h+=`<button class="x" data-act="rmstop" aria-label="停車駅から外す">×</button>`;
     h+='</div>';
@@ -1975,7 +2030,7 @@ function stationInsp(s){
     <label class="f">アイコン<select data-s="ic">${[['w','○ 白丸'],['b','● 黒丸'],['sw','□ 白四角'],['sb','■ 黒四角']].map(([v,t])=>`<option value="${v}"${s.ic===v?' selected':''}>${t}</option>`).join('')}</select></label></div>
     <label class="ck"><input type="checkbox" data-s="join"${s.join?' checked':''}> 100m以内の駅と乗換の帯でつなぐ</label>
     <label class="f">時刻表での略称<input type="text" data-s="abbr" value="${esc(s.abbr)}" placeholder="${esc([...s.name][0]||'')}" maxlength="3"></label>`;
-  h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(w=>w?`<span class="meta">${esc(wayLabel(l,s.id,w))}</span>`:'')((l.stops.find(x=>x.s===s.id)||{}).w)}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
+  h+=`<div class="h">止まる路線</div>`+(ls2.map(l=>`<div class="lrow" data-kind="line" data-id="${esc(l.id)}">${bullet(l)}<span class="nm">${esc(l.name)}</span>${(w=>w?`<span class="meta">${esc(wayLabel(l,s.id,w))}</span>`:'')((l.stops.find(x=>x.s===s.id)||{}).w)}${!VIEW&&TRACKT.has(l.type)?`<select data-sicl="${esc(l.id)}" aria-label="この路線のアイコン" style="min-height:26px;border:1px solid var(--rule);background:var(--bg)">${[['','駅に従う'],['w','○ 白丸'],['b','● 黒丸'],['sw','□ 白四角'],['sb','■ 黒四角']].map(([v,t])=>`<option value="${v}"${((l.stops.find(x=>x.s===s.id)||{}).ic||'')===v?' selected':''}>${t}</option>`).join('')}</select>`:''}</div>`).join('')||'<p class="muted">止まる路線はありません</p>');
   if(passing.length)h+=`<div class="muted" style="font-size:12px">通過：${passing.map(l=>esc(l.name)).join('、')}</div>`;
   h+=`<div class="h">時刻表</div>`+(stationTT(s,ttUI.D,'all').opts.length||S.lines.some(l=>Object.keys(l.dia?.sets||{}).length)?diaPanel('station',s.id,false):'<p class="muted">ダイヤが登録された路線はありません</p>');
   if(!VIEW)h+=`<div class="row" style="margin-top:10px"><button class="btn" data-act="overlay">ここに別の駅を重ねる</button><button class="btn bad" data-act="delstn">削除</button></div>`;
@@ -2038,6 +2093,8 @@ function act(k,el){
     case'gostn':{const s=byId('stations',el.closest('[data-sid]').dataset.sid);if(s)map.panTo([s.lat,s.lng]);break}
     case'rmstop':{const sid=el.closest('[data-sid]').dataset.sid;snap();ln.stops=ln.stops.filter(x=>x.s!==sid);if(ln.stops.length<3)ln.loop=false;commit();break}
     case'way':{cycleWay(el.closest('[data-sid]').dataset.sid,ln.id);break}
+    case'sic':{const sid=el.closest('[data-sid]').dataset.sid,x=ln.stops.find(o=>o.s===sid);if(!x)break;const ks=['','w','b','sw','sb'];snap();x.ic=ks[(ks.indexOf(x.ic||'')+1)%ks.length];for(const o of ln.stops)if(o.s===sid)o.ic=x.ic;commit();
+      note(`${byId('stations',sid)?.name}（${ln.name}）：${x.ic?{w:'白丸',b:'黒丸',sw:'白四角',sb:'黒四角'}[x.ic]:'駅の設定に従う'}`);break}
     case'pass':{const sid=el.closest('[data-sid]').dataset.sid;snap();if((ln.st[sid]||{}).s===0)delete ln.st[sid];else ln.st[sid]={s:0};commit();break}
     case'sty':{const leg=+el.closest('[data-leg]').dataset.leg,ks=[null,'solid','dash','dot'],cur=ln.sty[leg]||null,nx=ks[(ks.indexOf(cur)+1)%ks.length];snap();if(!nx)delete ln.sty[leg];else ln.sty[leg]=nx;commit();break}
     case'ungroup':{const g=byId('groups',SEL.id);snap();for(const x of S.groups)if(x.parent===g.id)x.parent=g.parent;for(const l of S.lines)if(l.g===g.id)l.g=g.parent;S.groups=S.groups.filter(x=>x!==g);SEL=null;commit();break}
@@ -2064,6 +2121,7 @@ document.addEventListener('change',e=>{
     commit();
   }
   if(t.dataset.g){const g=byId('groups',SEL?.id);if(!g)return;snap();if(t.dataset.g==='name')g.name=t.value.trim()||g.name;else g.parent=t.value||null;commit()}
+  if(t.dataset.sicl){const l=byId('lines',t.dataset.sicl),sid=SEL?.id;if(!l||!sid)return;snap();for(const o of l.stops)if(o.s===sid)o.ic=t.value;commit();return}
   if(t.dataset.s){const s=byId('stations',SEL?.id);if(!s)return;snap();const f=t.dataset.s;if(f==='join')s.join=t.checked;else if(f==='name')s.name=t.value.trim()||s.name;else s[f]=t.value;commit()}
   if(t.dataset.p){const p=byId('paths',SEL?.id);if(!p)return;snap();const f=t.dataset.p;if(f==='curve')p.curve=t.checked;else p[f]=t.value.trim();commit()}
 });
