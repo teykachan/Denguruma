@@ -88,7 +88,7 @@ body:not(.viewer) #saveName::after{content:" ▾";color:var(--muted);font-weight
     <button class="ib ed" id="redo" aria-label="やり直す"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <select id="base" aria-label="背景地図">
       <option value="pale">地理院 淡色</option><option value="std">地理院 標準</option>
-      <option value="photo">地理院 写真</option><option value="blank">白地図</option><option value="osm">OSM</option><option value="none">地図なし</option>
+      <option value="photo">地理院 写真</option><option value="sekishoku">地理院 赤色立体図</option><option value="blank">白地図</option><option value="osm">OSM</option><option value="none">地図なし</option>
     </select>
     <button class="btn ed" id="pubBtn" style="min-height:30px">公開</button>
     <button class="ib" id="gps" aria-label="現在地"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
@@ -575,14 +575,15 @@ const BASES={
   std:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
   pale:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
   photo:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:GSI,maxNativeZoom:18,maxZoom:20}),
-  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19}),
+  sekishoku:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/sekishoku/{z}/{x}/{y}.png',{attribution:GSI+'（赤色立体地図：アジア航測株式会社の特許技術を使用）',minNativeZoom:2,maxNativeZoom:14,maxZoom:20}),
+  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',maxZoom:19}),
   blank:L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/blank/{z}/{x}/{y}.png',{attribution:GSI,minNativeZoom:5,maxNativeZoom:14,maxZoom:20}),
   none:L.layerGroup()
 };
 const map=L.map('map',{zoomControl:false,tapHold:true,renderer:L.canvas({padding:.5})}).setView(S.view?.c||[35.681,139.767],S.view?.z||13);
 L.control.zoom({position:'bottomright'}).addTo(map);
 L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
-map.attributionControl.addAttribution('道路・線路・駅名 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+map.attributionControl.addAttribution('道路・線路・駅名 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>）');
 let baseKey=BASES[prefs.base]?prefs.base:'pale';
 BASES[baseKey].addTo(map);$('#base').value=baseKey;map.getContainer().classList.toggle('nomap',baseKey==='none'||baseKey==='blank');
 $('#base').onchange=e=>{map.removeLayer(BASES[baseKey]);baseKey=e.target.value;BASES[baseKey].addTo(map);map.getContainer().classList.toggle('nomap',baseKey==='none'||baseKey==='blank');prefs.base=baseKey;savePrefs()};
@@ -1978,7 +1979,7 @@ function settingsTab(){
   <div class="h">データ</div><div class="row"><button class="btn" data-act="saves">保存データ</button><button class="btn" data-act="exp">書き出し</button><button class="btn" data-act="imp">読み込み</button></div>
   <div class="h">共有と公開</div><div class="row"><button class="btn" data-act="share">端末間で共有</button><button class="btn" data-act="pub">公開</button></div>
   <div class="h">キー</div><p class="muted" style="font-size:12px;margin:0">1 経路・2 駅・3 削除・4 編集・U バス・O フェリー・N 新しい路線・Esc やめる・Ctrl+Z 元に戻す</p>
-  <div class="h">出典</div><p class="muted" style="font-size:12px;margin:0">地図：国土地理院。道路・線路・駅名：© OpenStreetMap contributors（OSRM、Overpass API）。画面と操作は trainsworld を参考にしています。</p>`;
+  <div class="h">出典</div><p class="muted" style="font-size:12px;margin:0 0 6px">地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（地理院タイル）</a>。赤色立体地図は国土地理院が基盤地図情報数値標高モデル（10mメッシュ）から、アジア航測株式会社の特許技術を使用して作成したものです。</p><p class="muted" style="font-size:12px;margin:0 0 6px">道路・線路・駅名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>）。経路探索は OSRM、データ取得は Overpass API を利用しています。「OSM」の背景地図は OpenStreetMap の標準タイルです。</p><p class="muted" style="font-size:12px;margin:0">部品：<a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）、qrcodejs（MIT）、フォント Nunito・Zen Maru Gothic（SIL OFL 1.1）。画面と操作は trainsworld を参考にしています。</p>`;
 }
 
 /* ---- インスペクタ ---- */
@@ -2284,7 +2285,7 @@ function toGeoJSON(){
   }
   for(const p of S.paths)F.push({type:'Feature',properties:{kind:'track',track:p.kind,name:p.name},geometry:{type:'LineString',coordinates:p.pts.map(c)}});
   for(const s of S.stations)F.push({type:'Feature',properties:{kind:'station',station:s.kind,name:s.name,icon:{w:'white',b:'black',sw:'white-square',sb:'black-square'}[s.ic],lines:[...(STLINES.get(s.id)||[])].map(id=>byId('lines',id)?.name)},geometry:{type:'Point',coordinates:[s.lng,s.lat]}});
-  return{type:'FeatureCollection',features:F};
+  return{type:'FeatureCollection',attribution:'Contains information from OpenStreetMap contributors (https://www.openstreetmap.org/copyright), licensed under the ODbL 1.0',features:F};
 }
 async function exportData(){
   const nm=(VIEW?roomLabel(VIEW):curSave().name).replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toLocaleDateString('sv');
