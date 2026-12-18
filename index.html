@@ -1238,12 +1238,13 @@ function placeStation(sp){
   const kind=prefs.skind,base=SKINDS[kind],n=S.stations.filter(s=>s.kind===kind).length+1;
   const s={id:uid(),name:base+n,lat:sp.ll[0],lng:sp.ll[1],kind,ic:'b',join:true};
   S.stations.push(s);TOOL.ghost=null;hideTouch();SEL={t:'stn',id:s.id};commit();
-  if(prefs.real)realStations(L.latLng(s.lat,s.lng)).then(c=>{
-    const want={st:'駅',tram:'電停',bus:'バス停',port:'港'}[kind];
+  const want={st:'駅',tram:'電停',bus:'バス停',port:'港'}[kind];
+  if(prefs.real)realStations(L.latLng(s.lat,s.lng),want).then(c=>{
     const f=c.find(x=>x.d<=250&&(x.kind===want||(kind==='st'&&x.kind==='電停')||(kind==='tram'&&x.kind==='駅')))||c.find(x=>x.d<=120);
     const cur=byId('stations',s.id);
     if(f&&cur&&cur.name===base+n){cur.name=f.name;save();render()}
-  }).catch(()=>{});
+    else if(!f&&cur)note('近くに実在の駅が見つかりませんでした');
+  }).catch(e=>note(e.message,true));
 }
 
 /* ---- 削除ツール ---- */
@@ -1389,7 +1390,7 @@ async function ferryTap(lp){
     const l=tl(lp);snap();
     const p={id:uid(),name:'港'+(S.stations.filter(x=>x.kind==='port').length+1),lat:+l.lat.toFixed(7),lng:+l.lng.toFixed(7),kind:'port',ic:'b',join:true};
     S.stations.push(p);sid=p.id;commit();
-    realStations(l).then(c=>{const f=c.find(x=>x.kind==='港'&&x.d<=400);const cur=byId('stations',p.id);if(f&&cur&&/^港\d+$/.test(cur.name)){cur.name=f.name;save();render()}}).catch(()=>{});
+    realStations(l,'港').then(c=>{const f=c.find(x=>x.kind==='港'&&x.d<=400);const cur=byId('stations',p.id);if(f&&cur&&/^港\d+$/.test(cur.name)){cur.name=f.name;save();render()}}).catch(()=>{});
   }
   TOOL.stops.push(sid);
   if(TOOL.stops.length>1){TOOL.busy=true;await traceFerry(TOOL.legc,TOOL.stops[TOOL.stops.length-2],sid);TOOL.busy=false}
@@ -1432,9 +1433,21 @@ map.on('contextmenu',e=>{
 });
 
 /* ================= 外部データ（OpenStreetMap） ================= */
-const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-async function overpass(q){
-  for(const u of OVP){try{const res=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(res.ok)return await res.json()}catch(e){}}
+/* Overpass は公開サーバーごとに不調なことが多いので、時間切れ・中身の検査をしながら順に試す。
+   最後に成功したサーバーを次から先に使う */
+const OVP=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+let ovpGood=0;
+async function fetchT(u,opt,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);try{return await fetch(u,{...opt,signal:ac.signal})}finally{clearTimeout(t)}}
+async function overpass(q,ms=20000){
+  for(let i=0;i<OVP.length;i++){const k=(ovpGood+i)%OVP.length;
+    try{
+      const res=await fetchT(OVP[k],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)},ms);
+      if(!res.ok)continue;
+      const j=JSON.parse(await res.text());
+      if(!Array.isArray(j.elements)||/error|timed out|out of memory/i.test(j.remark||''))continue;
+      ovpGood=k;return j;
+    }catch(e){}
+  }
   throw new Error('地図データを取得できませんでした（通信を確認してください）');
 }
 const graphCache=[];
@@ -1442,7 +1455,7 @@ async function osmGraph(bb,kind){
   const hit=graphCache.find(c=>c.kind===kind&&c.bb[0]<=bb[0]&&c.bb[1]<=bb[1]&&c.bb[2]>=bb[2]&&c.bb[3]>=bb[3]);if(hit)return hit.g;
   const B=bb.map(x=>x.toFixed(5)).join(',');
   const sel=kind==='ferry'?`way["route"="ferry"](${B});`:`way["railway"~"^(rail|subway|light_rail|narrow_gauge|tram|monorail|funicular|preserved)$"](${B});way["aerialway"~"^(cable_car|gondola|mixed_lift|chair_lift)$"](${B});`;
-  const j=await overpass(`[out:json][timeout:25];(${sel});(._;>;);out skel qt;`);
+  const j=await overpass(`[out:json][timeout:25];(${sel});(._;>;);out skel qt;`,30000);
   const nodes=new Map(),adj=new Map(),link=(a,b,w)=>{if(!adj.has(a))adj.set(a,[]);adj.get(a).push([b,w])};
   for(const e of j.elements)if(e.type==='node')nodes.set(e.id,[e.lat,e.lon]);
   for(const e of j.elements)if(e.type==='way')for(let i=1;i<e.nodes.length;i++){const a=e.nodes[i-1],b=e.nodes[i],pa=nodes.get(a),pb=nodes.get(b);if(!pa||!pb)continue;const w=dist(pa,pb);link(a,b,w);link(b,a,w)}
@@ -1468,19 +1481,53 @@ async function traceRoute(a,b,kind){
     const span=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
     if(span>(kind==='ferry'?2:.35))throw new Error('2点が遠すぎます。もう少し近くをタップしてください');
     const pad=Math.max(.01,span*.3);
-    const g=await osmGraph([Math.min(a[0],b[0])-pad,Math.min(a[1],b[1])-pad,Math.max(a[0],b[0])+pad,Math.max(a[1],b[1])+pad],kind==='ferry'?'ferry':'rail');
-    pts=osmPath(g,a,b,kind==='ferry'?3000:400);if(!pts)return null;
+    let g=null,err=null;
+    try{g=await osmGraph([Math.min(a[0],b[0])-pad,Math.min(a[1],b[1])-pad,Math.max(a[0],b[0])+pad,Math.max(a[1],b[1])+pad],kind==='ferry'?'ferry':'rail')}catch(e){err=e}
+    pts=g&&osmPath(g,a,b,kind==='ferry'?3000:400);
+    if(!pts&&kind==='rail')pts=await brouterRail(a,b,400).catch(()=>null);
+    if(!pts){if(err)throw err;return null}
   }
   const sim=L.LineUtil.simplify(pts.map(proj),1.5);
   return sim.map(q=>{const l=CRS.unproject(q);return r7([l.lat,l.lng])});
 }
-async function realStations(ll){
-  const A=`(around:300,${ll.lat.toFixed(6)},${ll.lng.toFixed(6)})`;
-  const j=await overpass(`[out:json][timeout:15];(node["railway"~"^(station|halt|tram_stop)$"]${A};node["public_transport"="station"]${A};node["highway"="bus_stop"]${A};node["amenity"="ferry_terminal"]${A};node["aerialway"="station"]${A};);out;`);
-  const K=t=>t.highway==='bus_stop'?'バス停':t.railway==='tram_stop'?'電停':t.amenity==='ferry_terminal'?'港':t.aerialway==='station'?'索道駅':'駅';
-  const out=[];
-  for(const e of j.elements||[]){const t=e.tags||{},name=t['name:ja']||t.name;if(!name)continue;out.push({name,kind:K(t),lat:e.lat,lng:e.lon,d:Math.round(map.distance(ll,[e.lat,e.lon]))})}
+/* Overpass が使えないときの線路の経路：BRouter の鉄道用プロファイル */
+async function brouterRail(a,b,maxSnap){
+  const res=await fetchT(`https://brouter.de/brouter?lonlats=${a[1].toFixed(6)},${a[0].toFixed(6)}|${b[1].toFixed(6)},${b[0].toFixed(6)}&profile=rail&alternativeidx=0&format=geojson`,{},20000);
+  if(!res.ok)return null;
+  const j=await res.json(),c=j.features?.[0]?.geometry?.coordinates;if(!c||c.length<2)return null;
+  const pts=c.map(([x,y])=>[y,x]);
+  if(dist(pts[0],a)>maxSnap||dist(pts[pts.length-1],b)>maxSnap)return null;
+  return pts;
+}
+const RS_KIND=t=>t.highway==='bus_stop'?'バス停':t.railway==='tram_stop'?'電停':t.amenity==='ferry_terminal'?'港':t.aerialway==='station'?'索道駅':'駅';
+async function realStations(ll,want){
+  let out;
+  try{
+    const A=`(around:300,${ll.lat.toFixed(6)},${ll.lng.toFixed(6)})`;
+    const j=await overpass(`[out:json][timeout:15];(node["railway"~"^(station|halt|tram_stop)$"]${A};node["public_transport"="station"]${A};node["highway"="bus_stop"]${A};node["amenity"="ferry_terminal"]${A};node["aerialway"="station"]${A};);out;`,12000);
+    out=[];
+    for(const e of j.elements){const t=e.tags||{},name=t['name:ja']||t.name;if(!name)continue;out.push({name,kind:RS_KIND(t),lat:e.lat,lng:e.lon})}
+  }catch(e){out=await nominatimStations(ll,want)}
+  for(const o of out)o.d=Math.round(map.distance(ll,[o.lat,o.lng]));
   return out.sort((a,b)=>a.d-b.d);
+}
+/* Overpass が使えないときの駅名：Nominatim（利用規約により1秒に1回まで） */
+let nomLast=0;
+async function nominatimStations(ll,want){
+  const Q={'駅':['railway=station','railway=halt'],'電停':['railway=tram_stop','railway=station'],'バス停':['highway=bus_stop'],'港':['amenity=ferry_terminal']}[want]||['railway=station','railway=halt','railway=tram_stop'];
+  const dy=300/111320,dx=dy/Math.cos(ll.lat*Math.PI/180);
+  const vb=[ll.lng-dx,ll.lat+dy,ll.lng+dx,ll.lat-dy].map(v=>v.toFixed(6)).join(',');
+  const out=[];let ok=false;
+  for(const q of Q){
+    const w=nomLast+1100-Date.now();if(w>0)await new Promise(r=>setTimeout(r,w));nomLast=Date.now();
+    try{
+      const res=await fetchT(`https://nominatim.openstreetmap.org/search?format=jsonv2&bounded=1&limit=20&accept-language=ja&viewbox=${vb}&q=${encodeURIComponent('['+q+']')}`,{},10000);
+      if(!res.ok)continue;ok=true;
+      for(const e of await res.json()){if(!e.name)continue;const t={[e.category]:e.type};out.push({name:e.name,kind:RS_KIND(t),lat:+e.lat,lng:+e.lon})}
+    }catch(e){}
+  }
+  if(!ok)throw new Error('駅名を取得できませんでした（通信を確認してください）');
+  return out;
 }
 
 /* ================= ダイヤ・時刻表 =================
