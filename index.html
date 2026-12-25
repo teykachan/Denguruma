@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>路線エディタ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-/* 見た目：パステル、Nunito＋Zen Maru Gothic、四角いボタン、1px の枠。色は3つのトークンから作る */
+/* 見た目：パステル、教科書体（UD デジタル 教科書体・游教科書体、無い端末は Klee One）、四角いボタン、1px の枠。色は3つのトークンから作る */
 :root,:root[data-theme=pink]{--bg:#fbf7f0;--text:#4b403a;--accent:#d9788e}
 :root[data-theme=blue]{--bg:#f6f9fb;--text:#2f4255;--accent:#4f8ac6}
 :root[data-theme=green]{--bg:#f6f6ec;--text:#3d4535;--accent:#7f9f4f}
 :root[data-shade=dark],:root[data-shade=dark][data-theme=pink]{--bg:#262120;--text:#ebe3de;--accent:#e08aa0}
 :root[data-shade=dark][data-theme=blue]{--bg:#1d232a;--text:#dfe7ef;--accent:#6fa3da}
 :root[data-shade=dark][data-theme=green]{--bg:#22241d;--text:#e3e6d8;--accent:#9dbb68}
-:root{--bad:#b23a3a;--good:#3f8a3a;--font:"Nunito","Zen Maru Gothic",system-ui,sans-serif;
+:root{--bad:#b23a3a;--good:#3f8a3a;--font:"UD デジタル 教科書体 N-R","UD Digi Kyokasho N-R","UD デジタル 教科書体 NK-R","UD Digi Kyokasho NK-R","YuKyokasho Yoko","游教科書体 横用","YuKyokasho","游教科書体","Klee One",serif;
   --muted:color-mix(in srgb,var(--text) 58%,var(--bg));--rule:color-mix(in srgb,var(--text) 22%,var(--bg));
   --shade:color-mix(in srgb,var(--text) 6%,var(--bg));--tint:color-mix(in srgb,var(--accent) 18%,var(--bg));
   --bar-h:44px;--dock-w:clamp(300px,26vw,360px);--dock-h:42vh;--mode:transparent}
 :root[data-shade=dark]{color-scheme:dark;--bad:#ec7b7b;--good:#7cc576}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .btn{min-height:30px;padding:0 10px;border:1px solid var(--rule);background:var(--bg);border-radius:0;white-space:nowrap}
 .btn:hover{background:var(--shade)}
@@ -2026,7 +2026,7 @@ function settingsTab(){
   <div class="h">データ</div><div class="row"><button class="btn" data-act="saves">保存データ</button><button class="btn" data-act="exp">書き出し</button><button class="btn" data-act="imp">読み込み</button></div>
   <div class="h">共有と公開</div><div class="row"><button class="btn" data-act="share">端末間で共有</button><button class="btn" data-act="pub">公開</button></div>
   <div class="h">キー</div><p class="muted" style="font-size:12px;margin:0">1 経路・2 駅・3 削除・4 編集・U バス・O フェリー・N 新しい路線・Esc やめる・Ctrl+Z 元に戻す</p>
-  <div class="h">出典</div><p class="muted" style="font-size:12px;margin:0 0 6px">地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（地理院タイル）</a>。赤色立体地図は国土地理院が基盤地図情報数値標高モデル（10mメッシュ）から、アジア航測株式会社の特許技術を使用して作成したものです。</p><p class="muted" style="font-size:12px;margin:0 0 6px">道路・線路・駅名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>）。経路探索は OSRM・BRouter、データ取得は Overpass API・Nominatim を利用しています。「OSM」の背景地図は OpenStreetMap の標準タイルです。</p><p class="muted" style="font-size:12px;margin:0">部品：<a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）、qrcodejs（MIT）、フォント Nunito・Zen Maru Gothic（SIL OFL 1.1）。画面と操作は trainsworld を参考にしています。</p>`;
+  <div class="h">出典</div><p class="muted" style="font-size:12px;margin:0 0 6px">地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（地理院タイル）</a>。赤色立体地図は国土地理院が基盤地図情報数値標高モデル（10mメッシュ）から、アジア航測株式会社の特許技術を使用して作成したものです。</p><p class="muted" style="font-size:12px;margin:0 0 6px">道路・線路・駅名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>）。経路探索は OSRM・BRouter、データ取得は Overpass API・Nominatim を利用しています。「OSM」の背景地図は OpenStreetMap の標準タイルです。</p><p class="muted" style="font-size:12px;margin:0">部品：<a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）、qrcodejs（MIT）、フォント Klee One（SIL OFL 1.1）。画面と操作は trainsworld を参考にしています。</p>`;
 }
 
 /* ---- インスペクタ ---- */
