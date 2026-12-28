@@ -1816,7 +1816,8 @@ function stationTTHTML(s,D,sel){
   h+='</table>';
   if(kinds.size)h+=`<p style="font-size:12px;margin:6px 0 0">種別：${[...kinds].map(([k,st])=>`<span class="kdl${st.b?' b':''}" style="${st.css}"><em>${esc(KA.get(k))}</em>＝${esc(k)}</span>`).join('　')}${plain?'　<span class="muted">無印＝種別なし</span>':''}</p>`;
   h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">行先：${[...legend.keys()].map(esc).join('　')}</p>`;
-  return datesNote(deps.map(d=>d.T))+h;
+  const all=sel==='all'?deps.length:stationTT(s,D,'all').deps.length;
+  return datesNote(deps.map(d=>d.T))+`<div class="muted" style="font-size:12px">${deps.length}本${all>deps.length?`（全${all}本中）`:''}</div>`+h;
 }
 
 /* ---- パネル（詳細と拡大表示で共通） ---- */
