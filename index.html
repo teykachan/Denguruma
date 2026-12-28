@@ -1849,16 +1849,17 @@ function stationTTHTML(s,D,sel,mode){
   let h='<table class="tt">';
   for(const[hr,L0]of byH){
     h+=`<tr><th>${hr%24}</th><td>`+L0.map(d=>{
-      const ar=d.k==='a',sm=d.k==='s',sty=styleOf(d.T,d.r,d.tr.col),en=ar?d.tr.orig:d.tr.dest,ab=abbrOf(en),kd=kOf(d);(ar?lgA:lgD).set(ab+'＝'+en,1);
+      const ar=d.k==='a',sm=d.k==='s',sty=styleOf(d.T,d.r,d.tr.col),en=ar?d.tr.orig:d.tr.dest,kd=kOf(d);let ab=abbrOf(en);(ar?lgA:lgD).set(ab+'＝'+en,1);
+      if(sm){const ao=abbrOf(d.tr.orig);lgA.set(ao+'＝'+d.tr.orig,1);ab=ao+'→'+ab}
       if(kd&&!kinds.has(kd))kinds.set(kd,sty);
       return`<span class="dep${sty.b?' b':''}${ar?' ar':sm?' sm':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}${ar?'（到着）':sm?'（着発）':'（発車）'}">${ar?'<i class="arm">着</i>':sm?'<i class="arm">着発</i>':''}${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
     }).join('')+'</td></tr>';
   }
   h+='</table>';
   if(kinds.size)h+=`<p style="font-size:12px;margin:6px 0 0">種別：${[...kinds].map(([k,st])=>`<span class="kdl${st.b?' b':''}" style="${st.css}"><em>${esc(KA.get(k))}</em>＝${esc(k)}</span>`).join('　')}${plain?'　<span class="muted">無印＝種別なし</span>':''}</p>`;
-  if(mode==='b')h+=`<p style="font-size:12px;margin:6px 0 0"><span class="dep ar" style="min-width:0"><i class="arm">着</i><b style="font-size:12px">00</b></span>＝到着時刻　<span class="dep sm" style="min-width:0"><i class="arm">着発</i><b style="font-size:12px">00</b></span>＝着と発がほぼ同時（差2分未満）の発車時刻　<span class="muted">枠なし＝発車時刻</span></p>`;
+  if(mode==='b')h+=`<p style="font-size:12px;margin:6px 0 0"><span class="dep ar" style="min-width:0"><i class="arm">着</i><b style="font-size:12px">00</b></span>＝到着時刻　<span class="dep sm" style="min-width:0"><i class="arm">着発</i><b style="font-size:12px">00</b></span>＝着と発がほぼ同時（差2分未満）の発車時刻（下は始発→行先）　<span class="muted">枠なし＝発車時刻</span></p>`;
   if(lgD.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">行先：${[...lgD.keys()].map(esc).join('　')}</p>`;
-  if(lgA.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">始発${mode==='b'?'（到着）':''}：${[...lgA.keys()].map(esc).join('　')}</p>`;
+  if(lgA.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">始発：${[...lgA.keys()].map(esc).join('　')}</p>`;
   const n=nTr(deps),all=sel==='all'?nTr(r0):nTr(stationTT(s,D,'all',mode).deps);
   return datesNote(deps.map(d=>d.T))+`<div class="muted" style="font-size:12px">${n}本${all>n?`（全${all}本中）`:''}</div>`+h;
 }
