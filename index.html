@@ -233,6 +233,8 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 .dep{display:inline-flex;flex-direction:column;align-items:center;min-width:2.2em;margin:1px 2px;padding:1px 2px;line-height:1.15;vertical-align:top;position:relative}
 .dep b{font-size:16px;font-weight:400}.dep.b b{font-weight:700}
 .dep small{font-size:11px}
+.dep.ar{outline:1px dashed currentColor;outline-offset:-1px;border-radius:3px;margin-left:6px}
+.dep i.arm{position:absolute;top:-5px;left:-6px;font-style:normal;font-size:9px;line-height:1;padding:1px 2px;border-radius:3px;background:var(--text);color:var(--bg);z-index:1}
 .lcks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:2px 0 6px;font-size:12px}
 .lck{display:inline-flex;align-items:center;gap:4px;min-height:28px;cursor:pointer}
 .lck input{width:16px;height:16px;margin:0}
@@ -1554,7 +1556,7 @@ function jpHoliday(dt){
   return false;
 }
 function todayD(){const d=new Date();return jpHoliday(d)?'hol':['sun','mon','tue','wed','thu','fri','sat'][d.getDay()]}
-const ttUI={dir:'down',D:todayD(),st:'all',sdir:'f',sarr:false,fo:'',fd:''};
+const ttUI={dir:'down',D:todayD(),st:'all',sdir:'f',smode:'d',fo:'',fd:''};
 let TTV=null;
 const EXC={};const excOf=(kind,id)=>EXC[kind+':'+id]||(EXC[kind+':'+id]=new Set());
 function setFor(ln,D){const m=ln.dia?.mode||'all';if(m==='all')return'all';if(m==='wk')return['sat','sun','hol'].includes(D)?'we':'wd';return D==='hol'?'sun':D}
@@ -1789,25 +1791,43 @@ function sectionHTML(pid,D,fwd,ex){
 }
 /* 駅の時刻表 */
 function abbrOf(name){const s=S.stations.find(x=>nn(x.name)===nn(name));return(s&&s.abbr)||[...String(name||'').normalize('NFKC')][0]||''}
-function stationTT(s,D,sel,arr){
-  const k=nn(s.name),deps=[],opts=[];
+/* 便の始発・終着（駅名と時刻）。直通元・直通先に時刻が書かれていなければ、
+   最も早い時刻が書かれた行を始発、最も遅い時刻が書かれた行を終着とする */
+function endsOf(tr,P){
+  let lo=null,hi=null;
+  tr.cells.forEach((x,i)=>{if(x.t!=='time')return;const a=x.a??x.d,d=x.d;if(!lo||a<lo.t)lo={n:P.names[i],t:a};if(!hi||d>hi.t)hi={n:P.names[i],t:d}});
+  const o=tr.o&&tr.o.time!=null?{n:tr.o.name,t:tr.o.time}:lo,d=tr.d&&tr.d.time!=null?{n:tr.d.name,t:tr.d.time}:hi;
+  return{o,d};
+}
+/* 駅の時刻表。mode：'d'＝発車、'a'＝到着、'b'＝発着（同じ便の着と発の差が2分未満なら発だけ）
+   返す deps は時刻1つずつ（k：'d' か 'a'）。同じ便が着・発の2つになることがある */
+function stationTT(s,D,sel,mode){
+  mode=mode===true?'a':mode||'d';
+  const k=nn(s.name),runs=[],opts=[];
   for(const ln of S.lines){
     const set=ln.dia?.sets[setFor(ln,D)];if(!set)continue;
     for(const dir of['down','up']){
       const T=set[dir];if(!T)continue;const P=parsed(T),i=P.nameIdx.get(k);if(i==null)continue;
       const id=ln.id+'|'+dir;opts.push([id,`${ln.name}　${P.dirName}方面`]);
       if(sel instanceof Set?sel.has(id):(sel!=='all'&&sel!==id))continue;
-      for(const tr of P.trains){const t=arr?arrOf(tr,i):depOf(tr,i);if(t!=null)deps.push({t,ln,T,tr,r:P.srow[i]})}
+      for(const tr of P.trains){const dp=depOf(tr,i),ar=arrOf(tr,i);if(dp!=null||ar!=null)runs.push({ln,T,tr,P,r:P.srow[i],dp,ar})}
     }
   }
   /* 路線間の直通列車は両方の路線のダイヤに載るので、始発駅・終着駅とその時刻が全く同じ便は1つにまとめる（先の路線の方を残す） */
-  const seen=new Set(),m=v=>v==null?null:((v%1440)+1440)%1440;
-  const out=deps.filter(d=>{const tr=d.tr;
-    const ot=m(tr.o?tr.o.time:tr.first>=0?tr.cells[tr.first].d:null),dt=m(tr.d?tr.d.time:tr.last>=0?(tr.cells[tr.last].a??tr.cells[tr.last].d):null);
-    if(ot==null||dt==null||!tr.orig||!tr.dest)return true;
-    const k=[nn(tr.orig),ot,nn(tr.dest),dt].join('|');if(seen.has(k))return false;seen.add(k);return true});
-  out.sort((a,b)=>a.t-b.t);
-  return{deps:out,opts};
+  const seen=new Set(),m=v=>((v%1440)+1440)%1440,deps=[];
+  for(const u of runs){
+    const e=endsOf(u.tr,u.P);
+    if(e.o&&e.d&&e.o.n&&e.d.n){const key=[nn(e.o.n),m(e.o.t),nn(e.d.n),m(e.d.t)].join('|');if(seen.has(key))continue;seen.add(key)}
+    const base={ln:u.ln,T:u.T,tr:u.tr,r:u.r};
+    if(mode==='d'){if(u.dp!=null)deps.push({...base,t:u.dp,k:'d'})}
+    else if(mode==='a'){if(u.ar!=null)deps.push({...base,t:u.ar,k:'a'})}
+    else{
+      if(u.ar!=null&&(u.dp==null||u.dp-u.ar>=2))deps.push({...base,t:u.ar,k:'a'});
+      if(u.dp!=null)deps.push({...base,t:u.dp,k:'d'});
+    }
+  }
+  deps.sort((a,b)=>a.t-b.t||(a.k==='a'?-1:1));
+  return{deps,opts};
 }
 /* 種別の略称：1文字目。1文字目が同じ種別があれば2文字まで */
 function kindAbbrs(names){
@@ -1815,28 +1835,30 @@ function kindAbbrs(names){
   for(const k of L0){const c=[...k.normalize('NFKC')];const clash=L0.some(o=>o!==k&&[...o.normalize('NFKC')][0]===c[0]);m.set(k,clash?c.slice(0,2).join(''):c[0])}
   return m;
 }
-/* arr：到着時刻表。行先の代わりに始発駅を添える */
-function stationTTHTML(s,D,sel,arr){
-  const r0=stationTT(s,D,sel,arr).deps;
-  if(!r0.length)return`<p class="muted">この駅${arr?'に到着':'を発車'}する列車はありません</p>`;
+/* mode：'d'＝発車、'a'＝到着、'b'＝発着。到着の時刻は点線の枠と「着」の印で示し、行先の代わりに始発駅を添える */
+function stationTTHTML(s,D,sel,mode){
+  const r0=stationTT(s,D,sel,mode).deps,nTr=L0=>new Set(L0.map(d=>d.tr)).size;
+  if(!r0.length)return`<p class="muted">この駅${mode==='a'?'に到着':mode==='b'?'に発着':'を発車'}する列車はありません</p>`;
   const F=filtUI(r0.map(d=>d.tr)),deps=r0.filter(d=>F.ok(d.tr));
   if(!deps.length)return'<p class="muted">条件に合う列車はありません</p>';
   const byH=new Map();for(const d of deps){const h=Math.floor(d.t/60);if(!byH.has(h))byH.set(h,[]);byH.get(h).push(d)}
-  const many=new Set(deps.map(d=>d.ln.id)).size>1,legend=new Map(),kinds=new Map();
+  const many=new Set(deps.map(d=>d.ln.id)).size>1,lgD=new Map(),lgA=new Map(),kinds=new Map();
   const kOf=d=>d.T.tr?.[d.tr.col]?.k||'',KA=kindAbbrs(deps.map(kOf)),anyK=KA.size>0,plain=deps.some(d=>!kOf(d));
   let h='<table class="tt">';
   for(const[hr,L0]of byH){
     h+=`<tr><th>${hr%24}</th><td>`+L0.map(d=>{
-      const sty=styleOf(d.T,d.r,d.tr.col),en=arr?d.tr.orig:d.tr.dest,ab=abbrOf(en),kd=kOf(d);legend.set(ab+'＝'+en,1);
+      const ar=d.k==='a',sty=styleOf(d.T,d.r,d.tr.col),en=ar?d.tr.orig:d.tr.dest,ab=abbrOf(en),kd=kOf(d);(ar?lgA:lgD).set(ab+'＝'+en,1);
       if(kd&&!kinds.has(kd))kinds.set(kd,sty);
-      return`<span class="dep${sty.b?' b':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}">${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
+      return`<span class="dep${sty.b?' b':''}${ar?' ar':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}${ar?'（到着）':'（発車）'}">${ar?'<i class="arm">着</i>':''}${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
     }).join('')+'</td></tr>';
   }
   h+='</table>';
   if(kinds.size)h+=`<p style="font-size:12px;margin:6px 0 0">種別：${[...kinds].map(([k,st])=>`<span class="kdl${st.b?' b':''}" style="${st.css}"><em>${esc(KA.get(k))}</em>＝${esc(k)}</span>`).join('　')}${plain?'　<span class="muted">無印＝種別なし</span>':''}</p>`;
-  h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">${arr?'始発':'行先'}：${[...legend.keys()].map(esc).join('　')}</p>`;
-  const all=sel==='all'?r0.length:stationTT(s,D,'all',arr).deps.length;
-  return datesNote(deps.map(d=>d.T))+`<div class="muted" style="font-size:12px">${deps.length}本${all>deps.length?`（全${all}本中）`:''}</div>`+h;
+  if(mode==='b')h+=`<p style="font-size:12px;margin:6px 0 0"><span class="dep ar" style="min-width:0"><i class="arm">着</i><b style="font-size:12px">00</b></span>＝到着時刻　<span class="muted">枠なし＝発車時刻（着と発の差が2分未満の便は発車時刻だけ）</span></p>`;
+  if(lgD.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">行先：${[...lgD.keys()].map(esc).join('　')}</p>`;
+  if(lgA.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">始発${mode==='b'?'（到着）':''}：${[...lgA.keys()].map(esc).join('　')}</p>`;
+  const n=nTr(deps),all=sel==='all'?nTr(r0):nTr(stationTT(s,D,'all',mode).deps);
+  return datesNote(deps.map(d=>d.T))+`<div class="muted" style="font-size:12px">${n}本${all>n?`（全${all}本中）`:''}</div>`+h;
 }
 
 /* ---- パネル（詳細と拡大表示で共通） ---- */
@@ -1866,10 +1888,10 @@ function diaPanel(kind,id,big){
     h+=`<div class="diabox${big?' big':''}">${sectionHTML(id,ttUI.D,ttUI.sdir==='f',excOf('section',id))}</div>`;
   }else{
     const s=byId('stations',id);if(!s)return'';
-    const{opts}=stationTT(s,ttUI.D,'all'),FS=filtUI(stationTT(s,ttUI.D,excOf('station',id),ttUI.sarr).deps.map(d=>d.tr));
-    h+=`<span class="seg">${[['d','発車'],['a','到着']].map(([v,l])=>`<button class="btn${ttUI.sarr===(v==='a')?' on':''}" data-tt="sarr" data-v="${v}">${l}</button>`).join('')}</span>${daySelect()}${FS.html}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
+    const{opts}=stationTT(s,ttUI.D,'all'),FS=filtUI(stationTT(s,ttUI.D,excOf('station',id),ttUI.smode).deps.map(d=>d.tr));
+    h+=`<span class="seg">${[['d','発車'],['a','到着'],['b','発着']].map(([v,l])=>`<button class="btn${ttUI.smode===v?' on':''}" data-tt="smode" data-v="${v}">${l}</button>`).join('')}</span>${daySelect()}${FS.html}${big?'':'<button class="btn" data-tt="exp">拡大</button>'}</div>`;
     h+=lineChecks('station',id,opts.map(([v,t])=>[v,byId('lines',v.split('|')[0]),t.replace(/^.*?　/,'')+'（'+t.split('　')[0]+'）']));
-    h+=`<div class="ttbox${big?' big':''}">${stationTTHTML(s,ttUI.D,excOf('station',id),ttUI.sarr)}</div>`;
+    h+=`<div class="ttbox${big?' big':''}">${stationTTHTML(s,ttUI.D,excOf('station',id),ttUI.smode)}</div>`;
   }
   return h+'</div>';
 }
@@ -1878,7 +1900,7 @@ function renderTTV(){
   if(!TTV)return;
   const o={line:'lines',station:'stations',section:'paths'}[TTV.kind];
   if(!byId(o,TTV.id)){closeTTV();return}
-  const name=TTV.kind==='line'?byId('lines',TTV.id).name+' ダイヤ':TTV.kind==='station'?byId('stations',TTV.id).name+(ttUI.sarr?' 到着時刻表':' 発車時刻表'):(()=>{const st=pathStations(TTV.id);return`${st[0]?.name||''}〜${st[st.length-1]?.name||''} 全路線ダイヤ`})();
+  const name=TTV.kind==='line'?byId('lines',TTV.id).name+' ダイヤ':TTV.kind==='station'?byId('stations',TTV.id).name+({d:' 発車',a:' 到着',b:' 発着'}[ttUI.smode]+'時刻表'):(()=>{const st=pathStations(TTV.id);return`${st[0]?.name||''}〜${st[st.length-1]?.name||''} 全路線ダイヤ`})();
   $('#ttvt').textContent=name;$('#ttvb').innerHTML=diaPanel(TTV.kind,TTV.id,true);
 }
 function closeTTV(){TTV=null;$('#ttv').hidden=true}
@@ -1971,7 +1993,7 @@ function ttControl(el,val){
   if(k==='dir')ttUI.dir=el.dataset.v;
   else if(k==='dkey')ttUI.D={all:ttUI.D,wd:'mon',we:'sun',mon:'mon',tue:'tue',wed:'wed',thu:'thu',fri:'fri',sat:'sat',sun:'sun'}[el.dataset.v];
   else if(k==='sdir')ttUI.sdir=el.dataset.v;
-  else if(k==='sarr')ttUI.sarr=el.dataset.v==='a';
+  else if(k==='smode')ttUI.smode=el.dataset.v;
   else if(k==='fo')ttUI.fo=val;
   else if(k==='fd')ttUI.fd=val;
   else if(k==='day')ttUI.D=val;
