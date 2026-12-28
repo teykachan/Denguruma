@@ -234,6 +234,7 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 .dep b{font-size:16px;font-weight:400}.dep.b b{font-weight:700}
 .dep small{font-size:11px}
 .dep.ar{outline:1px dashed currentColor;outline-offset:-1px;border-radius:3px;margin-left:6px}
+.dep.sm{outline:1px solid currentColor;outline-offset:-1px;border-radius:3px;margin-left:6px}
 .dep i.arm{position:absolute;top:-5px;left:-6px;font-style:normal;font-size:9px;line-height:1;padding:1px 2px;border-radius:3px;background:var(--text);color:var(--bg);z-index:1}
 .lcks{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:2px 0 6px;font-size:12px}
 .lck{display:inline-flex;align-items:center;gap:4px;min-height:28px;cursor:pointer}
@@ -1800,7 +1801,7 @@ function endsOf(tr,P){
   return{o,d};
 }
 /* 駅の時刻表。mode：'d'＝発車、'a'＝到着、'b'＝発着（同じ便の着と発の差が2分未満なら発だけ）
-   返す deps は時刻1つずつ（k：'d' か 'a'）。同じ便が着・発の2つになることがある */
+   返す deps は時刻1つずつ（k：'d'＝発、'a'＝着、's'＝着と発をまとめた発）。同じ便が着・発の2つになることがある */
 function stationTT(s,D,sel,mode){
   mode=mode===true?'a':mode||'d';
   const k=nn(s.name),runs=[],opts=[];
@@ -1822,8 +1823,9 @@ function stationTT(s,D,sel,mode){
     if(mode==='d'){if(u.dp!=null)deps.push({...base,t:u.dp,k:'d'})}
     else if(mode==='a'){if(u.ar!=null)deps.push({...base,t:u.ar,k:'a'})}
     else{
-      if(u.ar!=null&&(u.dp==null||u.dp-u.ar>=2))deps.push({...base,t:u.ar,k:'a'});
-      if(u.dp!=null)deps.push({...base,t:u.dp,k:'d'});
+      const same=u.ar!=null&&u.dp!=null&&u.dp-u.ar<2;
+      if(u.ar!=null&&!same)deps.push({...base,t:u.ar,k:'a'});
+      if(u.dp!=null)deps.push({...base,t:u.dp,k:same?'s':'d'});
     }
   }
   deps.sort((a,b)=>a.t-b.t||(a.k==='a'?-1:1));
@@ -1847,14 +1849,14 @@ function stationTTHTML(s,D,sel,mode){
   let h='<table class="tt">';
   for(const[hr,L0]of byH){
     h+=`<tr><th>${hr%24}</th><td>`+L0.map(d=>{
-      const ar=d.k==='a',sty=styleOf(d.T,d.r,d.tr.col),en=ar?d.tr.orig:d.tr.dest,ab=abbrOf(en),kd=kOf(d);(ar?lgA:lgD).set(ab+'＝'+en,1);
+      const ar=d.k==='a',sm=d.k==='s',sty=styleOf(d.T,d.r,d.tr.col),en=ar?d.tr.orig:d.tr.dest,ab=abbrOf(en),kd=kOf(d);(ar?lgA:lgD).set(ab+'＝'+en,1);
       if(kd&&!kinds.has(kd))kinds.set(kd,sty);
-      return`<span class="dep${sty.b?' b':''}${ar?' ar':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}${ar?'（到着）':'（発車）'}">${ar?'<i class="arm">着</i>':''}${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
+      return`<span class="dep${sty.b?' b':''}${ar?' ar':sm?' sm':''}" style="${sty.css}" title="${esc(d.ln.name)} ${esc(kd||'')} ${esc(d.tr.orig)}→${esc(d.tr.dest)}${ar?'（到着）':sm?'（着発）':'（発車）'}">${ar?'<i class="arm">着</i>':sm?'<i class="arm">着発</i>':''}${many?`<i class="ldot" style="background:${esc(d.ln.color)}"></i>`:''}${anyK?`<em class="kd">${esc(KA.get(kd)||'')}</em>`:''}<b>${String(d.t%60).padStart(2,'0')}</b><small>${esc(ab)}</small></span>`;
     }).join('')+'</td></tr>';
   }
   h+='</table>';
   if(kinds.size)h+=`<p style="font-size:12px;margin:6px 0 0">種別：${[...kinds].map(([k,st])=>`<span class="kdl${st.b?' b':''}" style="${st.css}"><em>${esc(KA.get(k))}</em>＝${esc(k)}</span>`).join('　')}${plain?'　<span class="muted">無印＝種別なし</span>':''}</p>`;
-  if(mode==='b')h+=`<p style="font-size:12px;margin:6px 0 0"><span class="dep ar" style="min-width:0"><i class="arm">着</i><b style="font-size:12px">00</b></span>＝到着時刻　<span class="muted">枠なし＝発車時刻（着と発の差が2分未満の便は発車時刻だけ）</span></p>`;
+  if(mode==='b')h+=`<p style="font-size:12px;margin:6px 0 0"><span class="dep ar" style="min-width:0"><i class="arm">着</i><b style="font-size:12px">00</b></span>＝到着時刻　<span class="dep sm" style="min-width:0"><i class="arm">着発</i><b style="font-size:12px">00</b></span>＝着と発がほぼ同時（差2分未満）の発車時刻　<span class="muted">枠なし＝発車時刻</span></p>`;
   if(lgD.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">行先：${[...lgD.keys()].map(esc).join('　')}</p>`;
   if(lgA.size)h+=`<p class="muted" style="font-size:12px;margin:2px 0 0">始発${mode==='b'?'（到着）':''}：${[...lgA.keys()].map(esc).join('　')}</p>`;
   const n=nTr(deps),all=sel==='all'?nTr(r0):nTr(stationTT(s,D,'all',mode).deps);
