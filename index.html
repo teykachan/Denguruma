@@ -1800,8 +1800,14 @@ function stationTT(s,D,sel,arr){
       for(const tr of P.trains){const t=arr?arrOf(tr,i):depOf(tr,i);if(t!=null)deps.push({t,ln,T,tr,r:P.srow[i]})}
     }
   }
-  deps.sort((a,b)=>a.t-b.t);
-  return{deps,opts};
+  /* 路線間の直通列車は両方の路線のダイヤに載るので、始発駅・終着駅とその時刻が全く同じ便は1つにまとめる（先の路線の方を残す） */
+  const seen=new Set(),m=v=>v==null?null:((v%1440)+1440)%1440;
+  const out=deps.filter(d=>{const tr=d.tr;
+    const ot=m(tr.o?tr.o.time:tr.first>=0?tr.cells[tr.first].d:null),dt=m(tr.d?tr.d.time:tr.last>=0?(tr.cells[tr.last].a??tr.cells[tr.last].d):null);
+    if(ot==null||dt==null||!tr.orig||!tr.dest)return true;
+    const k=[nn(tr.orig),ot,nn(tr.dest),dt].join('|');if(seen.has(k))return false;seen.add(k);return true});
+  out.sort((a,b)=>a.t-b.t);
+  return{deps:out,opts};
 }
 /* 種別の略称：1文字目。1文字目が同じ種別があれば2文字まで */
 function kindAbbrs(names){
