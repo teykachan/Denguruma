@@ -254,7 +254,44 @@ body:not(.viewer) .ttp[data-kind=line] .dia td[data-col]{cursor:pointer}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-{
+(async()=>{
+/* ================= 保存データの置き場所（IndexedDB） =================
+   保存データの本体は IndexedDB に置く（localStorage は1サイト約5MBまでで足りないため）。
+   起動時に全部を読み込んでおき、読むときはメモリから、書くときは順番に溜めて非同期で書く。
+   以前 localStorage にあった保存データは初回に移してから消す。IndexedDB が使えなければ localStorage のまま */
+const SAVE_PFX='rosen-save-',IDB={db:null,cache:new Map(),q:new Map(),busy:false,failT:0};
+function idbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('rosen-editor',1);r.onupgradeneeded=()=>r.result.createObjectStore('saves');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'))})}
+function idbTx(mode,fn){return new Promise((res,rej)=>{const t=IDB.db.transaction('saves',mode),r=fn(t.objectStore('saves'));let out;if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error||new Error('abort'))})}
+async function storeInit(){
+  if(new URLSearchParams(location.search).get('view')||!window.indexedDB)return;
+  try{
+    IDB.db=await idbOpen();
+    const keys=await idbTx('readonly',st=>st.getAllKeys()),vals=await idbTx('readonly',st=>st.getAll());
+    keys.forEach((k,i)=>IDB.cache.set(k,vals[i]));
+    const old=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_PFX))old.push(k)}
+    const mv=old.filter(k=>!IDB.cache.has(k)).map(k=>[k,localStorage.getItem(k)]);
+    if(mv.length){await idbTx('readwrite',st=>{for(const[k,v]of mv)st.put(v,k)});for(const[k,v]of mv)IDB.cache.set(k,v)}
+    for(const k of old)localStorage.removeItem(k);
+    navigator.storage?.persist?.().catch(()=>{});
+  }catch(e){IDB.db=null}
+}
+function saveFail(){const now=Date.now();if(now-IDB.failT<10000)return;IDB.failT=now;try{note('保存できませんでした（端末の空き容量を確認してください）',true)}catch(e){}}
+async function flushSaves(){
+  if(IDB.busy)return;IDB.busy=true;
+  while(IDB.q.size){
+    const batch=[...IDB.q];IDB.q.clear();
+    try{await idbTx('readwrite',st=>{for(const[k,v]of batch)if(v==null)st.delete(k);else st.put(v,k)})}
+    catch(e){for(const[k,v]of batch)if(!IDB.q.has(k))IDB.q.set(k,v);saveFail();break}
+  }
+  IDB.busy=false;
+}
+const store={
+  get(k){if(!IDB.db)return ls.get(k);const v=IDB.cache.get(k);if(v==null)return null;try{return JSON.parse(v)}catch(e){return null}},
+  set(k,o){if(!IDB.db){if(!ls.set(k,o))saveFail();return}const v=JSON.stringify(o);IDB.cache.set(k,v);IDB.q.set(k,v);flushSaves()},
+  rm(k){if(!IDB.db){ls.rm(k);return}IDB.cache.delete(k);IDB.q.set(k,null);flushSaves()}
+};
+addEventListener('beforeunload',e=>{if(IDB.busy||IDB.q.size){e.preventDefault();e.returnValue=''}});
+await storeInit();
 /* ================================================================
    路線エディタ
    データ：paths＝経路（線路）、stations＝駅、lines＝路線、groups＝グループ
@@ -291,7 +328,7 @@ const RX=/[^\w\-ぁ-んァ-ヶ一-龠ー]/g;
 const roomOf=n=>String(n).replace(RX,'_').slice(0,30)+'-'+uid().slice(0,5);
 const roomLabel=r=>String(r).replace(/-[a-z0-9]{5}$/,'');
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},rm(k){try{localStorage.removeItem(k)}catch(e){}}};
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},rm(k){try{localStorage.removeItem(k)}catch(e){}}};
 const IC={
   build:'<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   lines:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a3 3 0 0 1 3 3v0a3 3 0 0 1-3 3h-2a3 3 0 0 0-3 3v0a3 3 0 0 0 3 3h6"/>',
@@ -538,11 +575,11 @@ const strip=o=>JSON.stringify({...o,u:0});
 function rebase(){last={};for(const c of COLS)for(const o of S[c])last[o.id]=strip(o)}
 function loadState(){
   IX.cur=curSave().id;
-  S=norm(migrate(ls.get(DKEY(IX.cur))));
+  S=norm(migrate(store.get(DKEY(IX.cur))));
   const now=Date.now();for(const c of COLS)for(const o of S[c])if(!o.u||S._mig)o.u=now;
   delete S._mig;
 }
-function persist(){if(VIEW)return;const it=curSave();ls.set(DKEY(it.id),S);if(it.n!==S.lines.length){it.n=S.lines.length;ls.set(IKEY,IX)}}
+function persist(){if(VIEW)return;const it=curSave();store.set(DKEY(it.id),S);if(it.n!==S.lines.length){it.n=S.lines.length;ls.set(IKEY,IX)}}
 function save(){
   const now=Date.now(),ids=new Set();let ch=false;
   for(const c of COLS)for(const o of S[c]){ids.add(o.id);if(last[o.id]!==strip(o)){o.u=now;delete S.del[o.id];ch=true}}
@@ -565,7 +602,7 @@ if(!VIEW){
   if(!IX||!Array.isArray(IX.list)||!IX.list.length){
     const old=ls.get(KEY_OLD),oc=ls.get(SKEY),id=uid();
     IX={list:[{id,name:'保存データ1',room:oc?.room||roomOf('保存データ1'),n:0}],cur:id};
-    if(old&&Array.isArray(old.routes))ls.set(DKEY(id),old);
+    if(old&&Array.isArray(old.routes))store.set(DKEY(id),old);
     ls.set(IKEY,IX);
   }
   cfg=ls.get(SKEY);if(cfg&&!API_RX.test(cfg.url||''))cfg=null;
@@ -2500,7 +2537,7 @@ function switchTo(id){
   if(S.view)map.setView(S.view.c,S.view.z);else{const b=S.paths.flatMap(p=>p.pts);if(b.length)fitLL(b)}
   render();sync();
 }
-function addSave(name,room,data){const id=uid();IX.list.push({id,name,room:room||roomOf(name),n:data?.lines?.length||0});if(data)ls.set(DKEY(id),data);switchTo(id)}
+function addSave(name,room,data){const id=uid();IX.list.push({id,name,room:room||roomOf(name),n:data?.lines?.length||0});if(data)store.set(DKEY(id),data);switchTo(id)}
 function openSaves(remote){
   const f=$('#dform'),dlg=$('#dlg');
   const row=x=>`<button type="button" class="sv${x.id===IX.cur?' on':''}" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${x.n||0}路線${cfg?'・共有名 '+esc(x.room):''}</small></button>`;
@@ -2534,7 +2571,7 @@ function openSaves(remote){
     }
     if(b.value==='del'){
       const a=await ask({title:`「${it.name}」を削除しますか？`,buttons:[['削除する','ok','bad'],['キャンセル','x']]});
-      if(a?.btn==='ok'){ls.rm(DKEY(it.id));IX.list=IX.list.filter(x=>x!==it);
+      if(a?.btn==='ok'){store.rm(DKEY(it.id));IX.list=IX.list.filter(x=>x!==it);
         if(!IX.list.length)IX.list.push({id:uid(),name:'保存データ1',room:roomOf('保存データ1'),n:0});
         IX.cur=IX.list[0].id;ls.set(IKEY,IX);loadState();hist.length=0;rebase();SEL=null;computeModel();render();sync();
         note(cfg?'この端末から削除しました（サーバー上には残ります）':'削除しました')}
@@ -2581,7 +2618,7 @@ if(VIEW){
   sync();
 }
 setTimeout(()=>map.invalidateSize(),50);
-}
+})();
 </script>
 </body>
 </html>
